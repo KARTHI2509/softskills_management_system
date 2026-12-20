@@ -1,0 +1,36 @@
+# Node dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local environment configs
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# OS system files
+.DS_Store
+Thumbs.db
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# Local uploads folder files
+Backend/uploads/*
+!Backend/uploads/.gitkeep
+
+# Temporary test/scratch scripts
+Backend/test_*.js
+Backend/list_models.js
+Backend/patch_*.js
+
+# Local scratch/debug scripts
+Backend/scratch/
+Backend/uploads/*
+!Backend/uploads/.gitkeep
