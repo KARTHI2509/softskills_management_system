@@ -146,7 +146,8 @@ const server = app.listen(PORT, () => {
 // A rejected promise is logged; an uncaught exception leaves the process in an unknown state,
 // so we exit and let the platform (Render/Docker) restart a clean instance.
 process.on('unhandledRejection', (err) => {
-  console.error('Unhandled Rejection:', err && err.stack ? err.stack : err);
+  const detail = err instanceof Error && err.stack ? err.stack : err;
+  console.error('Unhandled Rejection:', detail);
 });
 process.on('uncaughtException', (err) => {
   console.error('Uncaught Exception:', err && err.stack ? err.stack : err);

@@ -1,77 +1,66 @@
 /*
-------------------------------------------------
-File: migrate.js
-Purpose: Runs incremental database migrations.
-Responsibilities: Creates the questions and student_answers tables.
-Dependencies: db.js
-------------------------------------------------
-*/
-
+ * Unified idempotent PostgreSQL migration runner.
+ * Runs all SQL files in Backend/migrations/ in lexical order and tracks applied
+ * migrations in the `pgmigrations` table. Safe on both empty and existing DBs.
+ */
+const fs = require('fs');
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const db = require('../config/db');
 
-const migrationSql = `
--- Add missing columns to users table
-ALTER TABLE users 
-ADD COLUMN IF NOT EXISTS phone VARCHAR(50) DEFAULT '+91 98765 43210',
-ADD COLUMN IF NOT EXISTS otp_code VARCHAR(10),
-ADD COLUMN IF NOT EXISTS otp_expires TIMESTAMP WITH TIME ZONE,
-ADD COLUMN IF NOT EXISTS reset_token_hash VARCHAR(64),
-ADD COLUMN IF NOT EXISTS reset_expires TIMESTAMP WITH TIME ZONE;
+const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 
--- Create User Settings Table
-CREATE TABLE IF NOT EXISTS user_settings (
-    user_id UUID PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
-    theme VARCHAR(20) DEFAULT 'dark',
-    accent_color VARCHAR(25) DEFAULT 'purple',
-    font_size VARCHAR(25) DEFAULT 'medium',
-    email_grade BOOLEAN DEFAULT true,
-    weekly_summary BOOLEAN DEFAULT true,
-    new_messages BOOLEAN DEFAULT true,
-    upcoming_deadlines BOOLEAN DEFAULT true,
-    marketing BOOLEAN DEFAULT false,
-    notification_channel VARCHAR(25) DEFAULT 'email'
-);
-
--- Populate user_settings for existing users
-INSERT INTO user_settings (user_id)
-SELECT user_id FROM users
-ON CONFLICT (user_id) DO NOTHING;
-
--- Create Questions Table
-CREATE TABLE IF NOT EXISTS questions (
-    question_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    category VARCHAR(100) NOT NULL,
-    question_text TEXT NOT NULL,
-    options JSONB,
-    correct_answer TEXT,
-    created_by UUID REFERENCES users(user_id) ON DELETE SET NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
--- Create Student Answers Table
-CREATE TABLE IF NOT EXISTS student_answers (
-    answer_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    student_id UUID NOT NULL REFERENCES students(student_id) ON DELETE CASCADE,
-    question_id UUID NOT NULL REFERENCES questions(question_id) ON DELETE CASCADE,
-    submitted_answer TEXT NOT NULL,
-    score INT CHECK (score BETWEEN 0 AND 100),
-    feedback TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT unique_student_question_answer UNIQUE (student_id, question_id)
-);
-`;
-
-async function runMigration() {
-  console.log('Running database migrations...');
+async function runMigrations() {
+  const client = await db.pool.connect();
   try {
-    await db.query(migrationSql);
-    console.log('Database migration completed successfully!');
-    process.exit(0);
-  } catch (error) {
-    console.error('Migration failed:', error);
-    process.exit(1);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS pgmigrations (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(255) UNIQUE NOT NULL,
+        run_on TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    const { rows: appliedRows } = await client.query('SELECT name FROM pgmigrations');
+    const applied = new Set(appliedRows.map((r) => r.name));
+
+    const files = fs
+      .readdirSync(MIGRATIONS_DIR)
+      .filter((f) => f.endsWith('.sql'))
+      .sort();
+
+    for (const file of files) {
+      if (applied.has(file)) {
+        continue;
+      }
+      const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
+      console.log(`[MIGRATE] Applying ${file}...`);
+      await client.query('BEGIN');
+      try {
+        await client.query(sql);
+        await client.query('INSERT INTO pgmigrations (name) VALUES ($1) ON CONFLICT DO NOTHING', [
+          file
+        ]);
+        await client.query('COMMIT');
+        console.log(`[MIGRATE] Applied ${file}`);
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      }
+    }
+    console.log('[MIGRATE] All migrations up to date.');
+  } finally {
+    client.release();
   }
 }
 
-runMigration();
+if (require.main === module) {
+  runMigrations()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error('[MIGRATE] Failed:', err.message);
+      process.exit(1);
+    });
+}
 
+module.exports = { runMigrations };

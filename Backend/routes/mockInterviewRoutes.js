@@ -13,6 +13,8 @@ const multer = require('multer');
 const path = require('path');
 const mockInterviewController = require('../controllers/mockInterviewController');
 const { protect } = require('../middleware/authMiddleware');
+const { validate } = require('../middleware/validate');
+const { moduleSchemas } = require('../validators/schemas');
 
 // Set up temporary local storage parsing
 const storage = multer.diskStorage({
@@ -42,7 +44,7 @@ router.post('/upload-recording', protect, upload.single('video'), mockInterviewC
 POST /api/mock-interview/ai-evaluate
 Resolves audio/video metrics using AI model feedback.
 */
-router.post('/ai-evaluate', protect, mockInterviewController.requestAIEvaluation);
+router.post('/ai-evaluate', protect, validate(moduleSchemas.mockAiEvaluate), mockInterviewController.requestAIEvaluation);
 
 /*
 GET /api/mock-interview/history

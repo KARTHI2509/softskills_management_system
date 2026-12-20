@@ -112,7 +112,7 @@ module.exports = {
       [studentId]
     );
 
-    let trainerFeedback = null;
+    let trainerFeedback;
     if (feedbackRes.rows.length > 0) {
       const row = feedbackRes.rows[0];
       const parsedAi = typeof row.ai_feedback === 'string' ? JSON.parse(row.ai_feedback) : row.ai_feedback;
@@ -132,7 +132,7 @@ module.exports = {
     }
 
     // Format chart scores based on historical data
-    let weeklyScores = [];
+    let weeklyScores;
     const recentAptTests = await db.query(
       'SELECT (score::float / total_questions * 100)::int as score FROM aptitude_tests WHERE student_id = $1 ORDER BY date DESC LIMIT 5',
       [studentId]

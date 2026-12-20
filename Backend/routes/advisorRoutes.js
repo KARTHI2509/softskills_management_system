@@ -11,11 +11,13 @@ const express = require('express');
 const router = express.Router();
 const careerAdvisorController = require('../controllers/careerAdvisorController');
 const { protect } = require('../middleware/authMiddleware');
+const { validate } = require('../middleware/validate');
+const { moduleSchemas } = require('../validators/schemas');
 
 /*
 POST /api/advisor/ask
 Answers student career questions.
 */
-router.post('/ask', protect, careerAdvisorController.askAdvisor);
+router.post('/ask', protect, validate(moduleSchemas.advisorAsk), careerAdvisorController.askAdvisor);
 
 module.exports = router;

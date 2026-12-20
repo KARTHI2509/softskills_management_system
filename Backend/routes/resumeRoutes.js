@@ -13,6 +13,8 @@ const multer = require('multer');
 const path = require('path');
 const resumeController = require('../controllers/resumeController');
 const { protect } = require('../middleware/authMiddleware');
+const { validate } = require('../middleware/validate');
+const { moduleSchemas } = require('../validators/schemas');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -41,12 +43,12 @@ router.get('/history', protect, resumeController.getHistory);
 POST /api/resume/ai-rewrite
 Rewrites a portion of user resume.
 */
-router.post('/ai-rewrite', protect, resumeController.aiRewriteResume);
+router.post('/ai-rewrite', protect, validate(moduleSchemas.resumeAiRewrite), resumeController.aiRewriteResume);
 
 /*
 POST /api/resume/evaluate-json
 Evaluates JSON structured resume in real-time.
 */
-router.post('/evaluate-json', protect, resumeController.evaluateJsonResume);
+router.post('/evaluate-json', protect, validate(moduleSchemas.resumeEvaluateJson), resumeController.evaluateJsonResume);
 
 module.exports = router;

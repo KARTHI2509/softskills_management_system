@@ -59,7 +59,8 @@ module.exports = {
       // AI parser analysis - extract real text
       let parsedText = '';
       try {
-        parsedText = await extractTextFromFile(filePath);
+        const extracted = await extractTextFromFile(filePath);
+        parsedText = typeof extracted === 'string' ? extracted : String(extracted?.text || '');
         if (!parsedText || parsedText.trim().length < 15) {
           throw new Error('Insufficient text extracted from document (likely scanned image or empty).');
         }

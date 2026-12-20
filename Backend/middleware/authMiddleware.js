@@ -23,7 +23,9 @@ const protect = async (req, res, next) => {
 
   const token = header.slice(7).trim();
   try {
-    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+    const decoded = /** @type {import('jsonwebtoken').JwtPayload} */ (
+      jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] })
+    );
 
     const userRes = await db.query(
       'SELECT user_id, name, email, role, department FROM users WHERE user_id = $1',

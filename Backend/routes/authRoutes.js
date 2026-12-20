@@ -11,18 +11,20 @@ const express = require('express');
 const router = express.Router();
 const authController = require('../controllers/authController');
 const { protect } = require('../middleware/authMiddleware');
+const { validate } = require('../middleware/validate');
+const { authSchemas } = require('../validators/schemas');
 
 /*
 POST /api/auth/register
 Registers a student or faculty account.
 */
-router.post('/register', authController.register);
+router.post('/register', validate(authSchemas.register), authController.register);
 
 /*
 POST /api/auth/login
 Authenticates credentials.
 */
-router.post('/login', authController.login);
+router.post('/login', validate(authSchemas.login), authController.login);
 
 /*
 POST /api/auth/logout
@@ -34,13 +36,13 @@ router.post('/logout', protect, authController.logout);
 POST /api/auth/forgot-password
 Dispatches reset code email.
 */
-router.post('/forgot-password', authController.forgotPassword);
+router.post('/forgot-password', validate(authSchemas.forgotPassword), authController.forgotPassword);
 
 /*
 POST /api/auth/reset-password
 Resets credentials.
 */
-router.post('/reset-password', authController.resetPassword);
+router.post('/reset-password', validate(authSchemas.resetPassword), authController.resetPassword);
 
 /*
 GET /api/auth/profile
@@ -52,10 +54,10 @@ router.get('/profile', protect, authController.getProfile);
 PUT /api/auth/profile
 Saves profile changes.
 */
-router.put('/profile', protect, authController.updateProfile);
-router.put('/change-password', protect, authController.changePassword);
-router.post('/send-otp', protect, authController.sendOTP);
+router.put('/profile', protect, validate(authSchemas.updateProfile), authController.updateProfile);
+router.put('/change-password', protect, validate(authSchemas.changePassword), authController.changePassword);
+router.post('/send-otp', protect, validate(authSchemas.sendOtp), authController.sendOTP);
 router.get('/settings', protect, authController.getSettings);
-router.put('/settings', protect, authController.updateSettings);
+router.put('/settings', protect, validate(authSchemas.updateSettings), authController.updateSettings);
 
 module.exports = router;

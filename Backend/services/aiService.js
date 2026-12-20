@@ -71,9 +71,9 @@ module.exports = {
     const cleanText = (responseText || '').trim();
     const wordCount = cleanText.split(/\s+/).filter(w => w.length > 0).length;
 
-    let score = 75;
-    let grammarScore = 80;
-    let pronunciationScore = 85;
+    let score;
+    let grammarScore;
+    let pronunciationScore;
     let suggestions = [];
     let strengths = [];
 

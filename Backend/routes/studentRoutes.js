@@ -14,6 +14,8 @@ const taskController = require('../controllers/taskController');
 const studyController = require('../controllers/studyController');
 const { protect } = require('../middleware/authMiddleware');
 const { authorize } = require('../middleware/roleMiddleware');
+const { validate } = require('../middleware/validate');
+const { studentSchemas } = require('../validators/schemas');
 
 /*
 GET /api/student/dashboard
@@ -45,7 +47,7 @@ PUT /api/student/my-tasks/:taskId/submit
 Student submits a task (text or file URL).
 Body: { submission_text } or { submission_url }
 */
-router.put('/my-tasks/:taskId/submit', protect, authorize('STUDENT'), taskController.submitTask);
+router.put('/my-tasks/:taskId/submit', protect, authorize('STUDENT'), validate(studentSchemas.submitTask), taskController.submitTask);
 
 /*
 GET /api/student/faculties
@@ -64,7 +66,7 @@ POST /api/student/assign-faculty
 Select/update faculty advisor.
 Body: { facultyId }
 */
-router.post('/assign-faculty', protect, authorize('STUDENT'), studentController.assignFaculty);
+router.post('/assign-faculty', protect, authorize('STUDENT'), validate(studentSchemas.assignFaculty), studentController.assignFaculty);
 
 /*
 Study session tracking endpoints

@@ -101,8 +101,11 @@ module.exports = {
         if (dbRes.rows[0]) {
           const row = dbRes.rows[0];
           challenge = {
+            challenge_id: row.challenge_id,
             title: row.title,
             description: row.description,
+            difficulty: row.difficulty || 'MEDIUM',
+            starterCode: { javascript: '', python: '' },
             testCases: typeof row.test_cases === 'string' ? JSON.parse(row.test_cases) : row.test_cases
           };
         }

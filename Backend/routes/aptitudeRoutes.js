@@ -11,6 +11,8 @@ const express = require('express');
 const router = express.Router();
 const aptitudeController = require('../controllers/aptitudeController');
 const { protect } = require('../middleware/authMiddleware');
+const { validate } = require('../middleware/validate');
+const { moduleSchemas } = require('../validators/schemas');
 
 /*
 GET /api/aptitude/questions
@@ -22,7 +24,7 @@ router.get('/questions', protect, aptitudeController.getQuestions);
 POST /api/aptitude/submit
 Validates responses, saves scores, updates placement indices.
 */
-router.post('/submit', protect, aptitudeController.submitTest);
+router.post('/submit', protect, validate(moduleSchemas.aptitudeSubmit), aptitudeController.submitTest);
 
 /*
 GET /api/aptitude/leaderboard
@@ -40,6 +42,6 @@ router.get('/stats', protect, aptitudeController.getAptitudeStats);
 POST /api/aptitude/answers/submit
 Logs student subjective answers for grading.
 */
-router.post('/answers/submit', protect, aptitudeController.submitWrittenAnswers);
+router.post('/answers/submit', protect, validate(moduleSchemas.aptitudeWrittenSubmit), aptitudeController.submitWrittenAnswers);
 
 module.exports = router;

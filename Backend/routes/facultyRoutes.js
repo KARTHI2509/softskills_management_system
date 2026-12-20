@@ -13,6 +13,8 @@ const facultyController = require('../controllers/facultyController');
 const taskController = require('../controllers/taskController');
 const { protect } = require('../middleware/authMiddleware');
 const { authorize } = require('../middleware/roleMiddleware');
+const { validate } = require('../middleware/validate');
+const { facultySchemas } = require('../validators/schemas');
 
 // --- STUDENT MANAGEMENT ---
 
@@ -36,7 +38,7 @@ Assign a student to the logged-in faculty's batch.
 Body: { studentId }
 Access: FACULTY, ADMIN
 */
-router.post('/assign-student', protect, authorize('FACULTY', 'ADMIN'), facultyController.assignStudent);
+router.post('/assign-student', protect, authorize('FACULTY', 'ADMIN'), validate(facultySchemas.assignStudent), facultyController.assignStudent);
 
 /*
 DELETE /api/faculty/unassign-student/:studentId
@@ -68,7 +70,7 @@ Create a new task.
 Body: { title, description, task_type, due_date, max_score, instructions, resources_url }
 Access: FACULTY, ADMIN
 */
-router.post('/tasks', protect, authorize('FACULTY', 'ADMIN'), taskController.createTask);
+router.post('/tasks', protect, authorize('FACULTY', 'ADMIN'), validate(facultySchemas.createTask), taskController.createTask);
 
 /*
 GET /api/faculty/tasks
@@ -105,7 +107,7 @@ Assign a task to one or more students.
 Body: { studentIds: [...] } OR { assignAll: true }
 Access: FACULTY, ADMIN
 */
-router.post('/tasks/:id/assign', protect, authorize('FACULTY', 'ADMIN'), taskController.assignTaskToStudents);
+router.post('/tasks/:id/assign', protect, authorize('FACULTY', 'ADMIN'), validate(facultySchemas.assignTask), taskController.assignTaskToStudents);
 
 /*
 GET /api/faculty/tasks/:id/submissions
@@ -120,7 +122,7 @@ Evaluate and grade a student's submission.
 Body: { score, feedback }
 Access: FACULTY, ADMIN
 */
-router.put('/tasks/:id/evaluate/:studentId', protect, authorize('FACULTY', 'ADMIN'), taskController.evaluateSubmission);
+router.put('/tasks/:id/evaluate/:studentId', protect, authorize('FACULTY', 'ADMIN'), validate(facultySchemas.evaluateTask), taskController.evaluateSubmission);
 
 /*
 POST /api/faculty/questions/import

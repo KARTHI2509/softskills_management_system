@@ -11,6 +11,8 @@ const express = require('express');
 const router = express.Router();
 const codingController = require('../controllers/codingController');
 const { protect } = require('../middleware/authMiddleware');
+const { validate } = require('../middleware/validate');
+const { moduleSchemas } = require('../validators/schemas');
 
 /*
 GET /api/coding/challenges
@@ -22,6 +24,6 @@ router.get('/challenges', protect, codingController.getChallenges);
 POST /api/coding/run
 Evaluates student submitted code logic.
 */
-router.post('/run', protect, codingController.runTestCases);
+router.post('/run', protect, validate(moduleSchemas.codingRun), codingController.runTestCases);
 
 module.exports = router;

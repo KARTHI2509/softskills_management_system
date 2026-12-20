@@ -1,182 +1,178 @@
 /*
-------------------------------------------------
-File: seed.js
-Purpose: Database seeder script for local testing.
-Responsibilities: Populates initial mock questions, administrative roles, faculty, and test students.
-Dependencies: pg, bcryptjs, dotenv, db.js
-------------------------------------------------
-*/
-
+ * Idempotent test/dev database seeder.
+ * Creates default test accounts for STUDENT, FACULTY, PLACEMENT_OFFICER, ADMIN
+ * plus sample questions, coding challenges, and forum posts.
+ */
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const bcrypt = require('bcryptjs');
 const db = require('../config/db');
+const { runMigrations } = require('./migrate');
 
-async function runSeeder() {
-  console.log('Seeding process started...');
-  try {
-    // 1. Verify connection
-    await db.query('SELECT NOW()');
-    console.log('Database connected successfully.');
+const TEST_USERS = [
+  {
+    name: 'Test Admin',
+    email: 'admin@test.local',
+    role: 'ADMIN',
+    department: 'CSE'
+  },
+  {
+    name: 'Test Placement Officer',
+    email: 'placement@test.local',
+    role: 'PLACEMENT_OFFICER',
+    department: 'TPO'
+  },
+  {
+    name: 'Test Faculty',
+    email: 'faculty@test.local',
+    role: 'FACULTY',
+    department: 'CSE',
+    specialization: 'Mock Interview HR & Communication Coach'
+  },
+  {
+    name: 'Test Student',
+    email: 'student@test.local',
+    role: 'STUDENT',
+    department: 'CSE',
+    rollNo: 'TEST2026001',
+    year: 4,
+    cgpa: 8.5,
+    placementScore: 78
+  }
+];
 
-    // 2. Clear old data in order of dependency
-    console.log('Cleaning existing tables...');
-    await db.query('DELETE FROM attendance');
-    await db.query('DELETE FROM gd_scores');
-    await db.query('DELETE FROM group_discussions');
-    await db.query('DELETE FROM mock_interviews');
-    await db.query('DELETE FROM student_answers');
-    await db.query('DELETE FROM questions');
-    await db.query('DELETE FROM resumes');
-    await db.query('DELETE FROM notifications');
-    await db.query('DELETE FROM activities');
-    await db.query('DELETE FROM students');
-    await db.query('DELETE FROM faculties');
-    await db.query('DELETE FROM users');
+async function runSeed() {
+  await runMigrations();
+  const passwordHash = await bcrypt.hash('TestPass123!', 10);
+  const ids = {};
 
-    // 3. Hash default password
-    const salt = await bcrypt.genSalt(10);
-    const defaultPasswordHash = await bcrypt.hash('Password123', salt);
+  for (const u of TEST_USERS) {
+    const existing = await db.query('SELECT user_id FROM users WHERE email = $1', [u.email]);
+    let userId;
+    if (existing.rows.length > 0) {
+      userId = existing.rows[0].user_id;
+      await db.query('UPDATE users SET password_hash = $1, role = $2 WHERE user_id = $3', [
+        passwordHash,
+        u.role,
+        userId
+      ]);
+    } else {
+      const res = await db.query(
+        `INSERT INTO users (name, email, password_hash, role, department)
+         VALUES ($1, $2, $3, $4, $5) RETURNING user_id`,
+        [u.name, u.email, passwordHash, u.role, u.department]
+      );
+      userId = res.rows[0].user_id;
+    }
+    ids[u.role] = userId;
 
-    // 4. Insert Admin Account
-    const adminRes = await db.query(
-      `INSERT INTO users (name, email, password_hash, role, department) 
-       VALUES ($1, $2, $3, $4, $5) 
-       RETURNING user_id`,
-      ['Global Administrator', 'admin@college.edu', defaultPasswordHash, 'ADMIN', 'CSE']
-    );
-    console.log('Admin seeded:', adminRes.rows[0].user_id);
-
-    // 5. Insert Placement Officer Account
-    const placementRes = await db.query(
-      `INSERT INTO users (name, email, password_hash, role, department) 
-       VALUES ($1, $2, $3, $4, $5) 
-       RETURNING user_id`,
-      ['Placement Officer Ramesh', 'placement@college.edu', defaultPasswordHash, 'PLACEMENT_OFFICER', 'TPO']
-    );
-    console.log('Placement Officer seeded:', placementRes.rows[0].user_id);
-
-    // 6. Insert Faculty Account (Professor Srinivas)
-    const facultyUserRes = await db.query(
-      `INSERT INTO users (name, email, password_hash, role, department) 
-       VALUES ($1, $2, $3, $4, $5) 
-       RETURNING user_id`,
-      ['Trainer Srinivas', 'faculty@college.edu', defaultPasswordHash, 'FACULTY', 'CSE']
-    );
-    const facultyId = facultyUserRes.rows[0].user_id;
     await db.query(
-      `INSERT INTO faculties (faculty_id, specialization) VALUES ($1, $2)`,
-      [facultyId, 'Mock Interview HR & Communication Coach']
+      `INSERT INTO user_settings (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`,
+      [userId]
     );
-    console.log('Faculty seeded successfully:', facultyId);
 
-    // 7. Insert Student Account (Krishna)
-    const studentUserRes = await db.query(
-      `INSERT INTO users (name, email, password_hash, role, department) 
-       VALUES ($1, $2, $3, $4, $5) 
-       RETURNING user_id`,
-      ['Krishna', 'student@college.edu', defaultPasswordHash, 'STUDENT', 'CSE']
-    );
-    const studentId = studentUserRes.rows[0].user_id;
-    await db.query(
-      `INSERT INTO students (student_id, roll_no, year, cgpa, placement_score) 
-       VALUES ($1, $2, $3, $4, $5)`,
-      [studentId, '23601A5327', 4, 8.25, 81]
-    );
-    console.log('Student details seeded successfully:', studentId);
-
-    // 8. Seed Attendance (PRESENT on past dates to yield 100%)
-    const attendanceDates = ['2026-07-15', '2026-07-16', '2026-07-17', '2026-07-18', '2026-07-19'];
-    for (const date of attendanceDates) {
+    if (u.role === 'FACULTY') {
       await db.query(
-        `INSERT INTO attendance (student_id, date, status) VALUES ($1, $2, 'PRESENT')`,
-        [studentId, date]
+        `INSERT INTO faculties (faculty_id, specialization) VALUES ($1, $2) ON CONFLICT (faculty_id) DO NOTHING`,
+        [userId, u.specialization]
+      );
+    } else if (u.role === 'STUDENT') {
+      await db.query(
+        `INSERT INTO students (student_id, roll_no, year, cgpa, placement_score)
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (student_id) DO NOTHING`,
+        [userId, u.rollNo, u.year, u.cgpa, u.placementScore]
       );
     }
-    console.log('Attendance seeded successfully.');
-
-    // 9. Seed Activities
-    const now = new Date();
-    const addDays = (d, days) => {
-      const copy = new Date(d);
-      copy.setDate(copy.getDate() + days);
-      return copy;
-    };
-
-    await db.query(
-      `INSERT INTO activities (title, description, due_date, assigned_by, category)
-       VALUES ($1, $2, $3, $4, $5)`,
-      ['Elevator Pitch Video Upload', 'Communication Skill', addDays(now, 2), facultyId, 'COMMUNICATION']
-    );
-
-    await db.query(
-      `INSERT INTO activities (title, description, due_date, assigned_by, category)
-       VALUES ($1, $2, $3, $4, $5)`,
-      ['Quantitative Test - Ratios', 'Aptitude | 20 Questions', addDays(now, 4), facultyId, 'APTITUDE']
-    );
-
-    await db.query(
-      `INSERT INTO activities (title, description, due_date, assigned_by, category)
-       VALUES ($1, $2, $3, $4, $5)`,
-      ['Mock Interview - Technical', 'Software Engineering Role', addDays(now, 7), facultyId, 'MOCK_INTERVIEW']
-    );
-    console.log('Upcoming activities seeded successfully.');
-
-    // 10. Seed Mock Interview Feedback (Trainer Srinivas, Mock HR Review)
-    const interviewFeedbackText = 'Krishna showed strong technical content during the Mock HR Interview. Focus slightly on maintaining eye contact and refining sentences structuring during stress questions.';
-    await db.query(
-      `INSERT INTO mock_interviews (student_id, score, feedback, ai_feedback, status, date)
-       VALUES ($1, $2, $3, $4, 'COMPLETED', '2025-05-20T10:00:00.000Z')`,
-      [
-        studentId, 
-        85, 
-        interviewFeedbackText, 
-        JSON.stringify({ 
-          rating: 4.5, 
-          trainer_name: 'Trainer Srinivas (Mock Interview HR)',
-          reviewed_date: '20 May 2025'
-        })
-      ]
-    );
-    console.log('Mock Interview review feedback seeded.');
-
-    // 11. Seed Aptitude Tests (85 score)
-    await db.query(
-      `INSERT INTO aptitude_tests (student_id, score, total_questions, category, date)
-       VALUES ($1, 85, 100, 'Logical Reasoning', '2026-07-14T09:00:00.000Z')`,
-      [studentId]
-    );
-    console.log('Aptitude test scores seeded.');
-
-    // 12. Seed GD Scores (for monthly average GD score: 75)
-    const gd = await db.query(
-      `INSERT INTO group_discussions (topic, faculty_id, date) 
-       VALUES ('Future of AI and Automation', $1, '2026-07-12T14:00:00.000Z') RETURNING gd_id`,
-      [facultyId]
-    );
-    await db.query(
-      `INSERT INTO gd_scores (student_id, gd_id, score, feedback)
-       VALUES ($1, $2, 75, 'Good posture and domain definitions. Work on pacing.')`,
-      [studentId, gd.rows[0].gd_id]
-    );
-
-    // 14. Seed Verbal Question for reading passage
-    const verbalQuestionId = 'e2b10a30-80de-444a-bdfc-27660ca4cd98';
-    await db.query(
-      `INSERT INTO questions (question_id, category, question_text, options, correct_answer)
-       VALUES ($1, 'VERBAL', $2, NULL, NULL)
-       ON CONFLICT (question_id) DO NOTHING`,
-      [
-        verbalQuestionId,
-        "Effective communication depends not only on speaking clearly but also on active listening. When we listen with empathy and understanding, we create a safe space for ideas to flow. Clear intent helps in delivering messages that are decoded accurately, while digesting the information ensures better response and action. This cycle of clarity, empathy, and intent strengthens relationships and builds trust."
-      ]
-    );
-    console.log('Verbal reading passage question seeded.');
-
-    console.log('Database seeding successfully finished.');
-    process.exit(0);
-  } catch (error) {
-    console.error('Seeding critical error:', error);
-    process.exit(1);
   }
+
+  // Assign test faculty to test student
+  if (ids.FACULTY && ids.STUDENT) {
+    await db.query(
+      `INSERT INTO faculty_student_assignments (faculty_id, student_id)
+       VALUES ($1, $2) ON CONFLICT (faculty_id, student_id) DO NOTHING`,
+      [ids.FACULTY, ids.STUDENT]
+    );
+  }
+
+  // Sample Aptitude & Communication Questions if empty
+  const { rows: qCount } = await db.query('SELECT COUNT(*)::int AS cnt FROM questions');
+  if (qCount[0].cnt === 0) {
+    const sampleQuestions = [
+      {
+        category: 'APTITUDE',
+        question_text: 'A train 150 m long passes a pole in 15 seconds. What is its speed in km/h?',
+        options: JSON.stringify(['32 km/h', '36 km/h', '40 km/h', '45 km/h']),
+        correct_answer: '36 km/h'
+      },
+      {
+        category: 'APTITUDE',
+        question_text: 'If 20% of a = b, then b% of 20 is the same as:',
+        options: JSON.stringify(['4% of a', '5% of a', '20% of a', '10% of a']),
+        correct_answer: '4% of a'
+      },
+      {
+        category: 'COMMUNICATION',
+        question_text: 'Which of the following best describes active listening in an interview?',
+        options: JSON.stringify([
+          'Interrupting to show enthusiasm',
+          'Paraphrasing key points and asking clarifying questions',
+          'Memorizing your next answer while the interviewer speaks',
+          'Avoiding eye contact to stay focused'
+        ]),
+        correct_answer: 'Paraphrasing key points and asking clarifying questions'
+      },
+      {
+        category: 'MOCK_INTERVIEW',
+        question_text: 'Tell me about a challenging technical problem you solved using the STAR method.',
+        options: JSON.stringify([]),
+        correct_answer: ''
+      }
+    ];
+    for (const q of sampleQuestions) {
+      await db.query(
+        `INSERT INTO questions (category, question_text, options, correct_answer, created_by)
+         VALUES ($1, $2, $3::jsonb, $4, $5)`,
+        [q.category, q.question_text, q.options, q.correct_answer, ids.FACULTY || ids.ADMIN]
+      );
+    }
+  }
+
+  // Sample Coding Challenges if empty
+  const { rows: cCount } = await db.query('SELECT COUNT(*)::int AS cnt FROM coding_challenges');
+  if (cCount[0].cnt === 0) {
+    await db.query(
+      `INSERT INTO coding_challenges (title, description, difficulty, test_cases)
+       VALUES
+       ($1, $2, 'EASY', $3::jsonb),
+       ($4, $5, 'MEDIUM', $6::jsonb)`,
+      [
+        'Two Sum',
+        'Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.',
+        JSON.stringify([
+          { input: 'nums = [2,7,11,15], target = 9', expected: '[0,1]' },
+          { input: 'nums = [3,2,4], target = 6', expected: '[1,2]' }
+        ]),
+        'Valid Parentheses',
+        'Given a string s containing just the characters (, ), {, }, [ and ], determine if the input string is valid.',
+        JSON.stringify([
+          { input: 's = "()"', expected: 'true' },
+          { input: 's = "(]"', expected: 'false' }
+        ])
+      ]
+    );
+  }
+
+  console.log('[SEED] Test accounts and sample data seeded successfully.');
+  return ids;
 }
 
-runSeeder();
+if (require.main === module) {
+  runSeed()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error('[SEED] Failed:', err.message);
+      process.exit(1);
+    });
+}
+
+module.exports = { runSeed, TEST_USERS };
