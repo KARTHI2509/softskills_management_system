@@ -34,3 +34,5 @@ Backend/patch_*.js
 Backend/scratch/
 Backend/uploads/*
 !Backend/uploads/.gitkeep
+Frontend/test-results/
+Frontend/playwright-report/

@@ -8,7 +8,8 @@ const PASS = 'TestPass123!';
 async function loginAs(email) {
   const res = await request(app).post('/api/auth/login').send({ email, password: PASS });
   expect(res.status).toBe(200);
-  const cookies = res.headers['set-cookie'] || [];
+  const rawCookies = res.headers['set-cookie'];
+  const cookies = Array.isArray(rawCookies) ? rawCookies : [];
   const csrfCookie = cookies.find((c) => c.startsWith('csrf_token='));
   const csrf = csrfCookie ? csrfCookie.split(';')[0].split('=')[1] : '';
   return { token: res.body.token, cookies, csrf, user: res.body.user };
