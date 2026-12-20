@@ -26,7 +26,8 @@ router.put('/reschedule/:sessionId', validate(liveInterviewSchemas.reschedule), 
 router.post('/evaluate/:sessionId', validate(liveInterviewSchemas.evaluate), liveInterviewController.submitEvaluation);
 
 
-// WebRTC Signaling
+// WebRTC ICE / TURN credentials & Signaling
+router.get('/ice-servers', liveInterviewController.getIceServers);
 router.post('/signal/send', validate(liveInterviewSchemas.signalSend), liveInterviewController.sendSignal);
 router.get('/signal/poll/:sessionId', liveInterviewController.pollSignals);
 

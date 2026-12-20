@@ -296,5 +296,43 @@ module.exports = {
     } catch (error) {
       return next(error);
     }
+  },
+
+  /*
+  GET /api/live-interview/ice-servers
+  Issues short-lived TURN credentials (or STUN fallback) from the backend only.
+  */
+  getIceServers: async (req, res) => {
+    const crypto = require('crypto');
+    const rawUrls = (process.env.TURN_URLS || 'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302')
+      .split(',')
+      .map((u) => u.trim())
+      .filter(Boolean);
+
+    const stunUrls = rawUrls.filter((u) => u.startsWith('stun:'));
+    const turnUrls = rawUrls.filter((u) => u.startsWith('turn:') || u.startsWith('turns:'));
+
+    /** @type {Array<{ urls: string | string[], username?: string, credential?: string }>} */
+    const iceServers = [];
+    if (stunUrls.length > 0) {
+      iceServers.push({ urls: stunUrls });
+    }
+
+    const sharedSecret = (process.env.TURN_SHARED_SECRET || '').trim();
+    if (turnUrls.length > 0 && sharedSecret) {
+      const ttl = 3600;
+      const unixExpiry = Math.floor(Date.now() / 1000) + ttl;
+      const username = `${unixExpiry}:${req.user.user_id}`;
+      const credential = crypto.createHmac('sha1', sharedSecret).update(username).digest('base64');
+      iceServers.push({ urls: turnUrls, username, credential });
+    } else if (turnUrls.length > 0 && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL) {
+      iceServers.push({
+        urls: turnUrls,
+        username: process.env.TURN_USERNAME,
+        credential: process.env.TURN_CREDENTIAL
+      });
+    }
+
+    return res.status(200).json({ success: true, iceServers });
   }
 };
