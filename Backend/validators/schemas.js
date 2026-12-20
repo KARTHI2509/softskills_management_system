@@ -155,9 +155,12 @@ const liveInterviewSchemas = {
     scheduledAt: z.string().min(1, 'scheduledAt is required')
   }),
   evaluate: z.object({
-    communicationScore: z.coerce.number().int().min(0).max(100),
-    technicalScore: z.coerce.number().int().min(0).max(100),
-    confidenceScore: z.coerce.number().int().min(0).max(100),
+    communicationScore: z.coerce.number().int().min(0).max(100).optional(),
+    technicalScore: z.coerce.number().int().min(0).max(100).optional(),
+    confidenceScore: z.coerce.number().int().min(0).max(100).optional(),
+    commScore: z.coerce.number().int().min(0).max(100).optional(),
+    techScore: z.coerce.number().int().min(0).max(100).optional(),
+    confScore: z.coerce.number().int().min(0).max(100).optional(),
     feedback: z.string().max(5000).optional()
   }),
   signalSend: z.object({
@@ -170,11 +173,13 @@ const liveInterviewSchemas = {
 const moduleSchemas = {
   communicationSubmit: z.object({
     exerciseId: z.string().optional(),
-    prompt: z.string().trim().min(1).max(2000).optional(),
-    responseText: z.string().trim().min(1, 'Response text is required').max(15000)
+    prompt: z.string().trim().max(2000).optional(),
+    answerText: z.string().trim().max(15000).optional(),
+    responseText: z.string().trim().max(15000).optional()
   }),
   mockAiEvaluate: z.object({
     question: z.string().trim().min(1).max(2000).optional(),
+    questionText: z.string().trim().min(1).max(2000).optional(),
     responseText: z.string().trim().min(1, 'Response text is required').max(15000),
     interviewId: uuidString.optional(),
     toneMetrics: z.record(z.string(), z.any()).optional()
@@ -215,6 +220,7 @@ const moduleSchemas = {
     code: z.string().min(1, 'Code is required').max(50000)
   }),
   advisorAsk: z.object({
+    prompt: z.string().trim().min(2).max(5000).optional(),
     query: z.string().trim().min(2).max(5000).optional(),
     question: z.string().trim().min(2).max(5000).optional(),
     context: z.record(z.string(), z.any()).optional()

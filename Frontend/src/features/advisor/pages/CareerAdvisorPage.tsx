@@ -13,11 +13,12 @@ export default function CareerAdvisorPage() {
 
   const askMutation = useMutation({
     mutationFn: () =>
-      apiPost<{ success: boolean; advice?: string; response?: string }>('/advisor/ask', {
-        question
-      }),
+      apiPost<{ success: boolean; answer?: string; advice?: string; response?: string }>(
+        '/advisor/ask',
+        { prompt: question }
+      ),
     onSuccess: (res) => {
-      setAnswer(res.advice || res.response || 'No response received.');
+      setAnswer(res.answer || res.advice || res.response || 'No response received.');
     },
     onError: (err) => toast.error(getApiErrorMessage(err))
   });

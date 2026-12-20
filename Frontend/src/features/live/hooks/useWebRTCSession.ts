@@ -58,6 +58,8 @@ export function useWebRTCSession(sessionId: string | undefined) {
     let statsTimer: number | undefined;
 
     async function start() {
+      setError(null);
+      setQuality('connecting');
       try {
         const [{ iceServers }, media] = await Promise.all([
           apiGet<{ success: boolean; iceServers: RTCIceServer[] }>('/live-interview/ice-servers'),
@@ -91,6 +93,13 @@ export function useWebRTCSession(sessionId: string | undefined) {
           reconnectionAttempts: 5
         });
         socketRef.current = socket;
+
+        if (cancelled) {
+          socket.disconnect();
+          pc.close();
+          media.getTracks().forEach((t) => t.stop());
+          return;
+        }
 
         pc.onicecandidate = ({ candidate }) => {
           if (candidate) socket.emit('signal', { sessionId, candidate });
@@ -127,8 +136,20 @@ export function useWebRTCSession(sessionId: string | undefined) {
           socket.emit('join-session', { sessionId });
         });
 
-        socket.on('joined-session', ({ polite }: { polite: boolean }) => {
+        socket.on('joined-session', async ({ polite, peerCount }: { polite: boolean; peerCount?: number }) => {
           politeRef.current = polite;
+          if ((peerCount ?? 0) > 1) {
+            setPeerConnected(true);
+            if (!polite && pc.signalingState === 'stable') {
+              try {
+                makingOfferRef.current = true;
+                await pc.setLocalDescription();
+                socket.emit('signal', { sessionId, description: pc.localDescription });
+              } finally {
+                makingOfferRef.current = false;
+              }
+            }
+          }
         });
 
         socket.on('peer-joined', async () => {

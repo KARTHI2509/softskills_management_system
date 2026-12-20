@@ -80,8 +80,9 @@ function initSignalingServer(httpServer) {
         await socket.join(room);
         socket.data.sessionId = sessionId;
 
+        const sockets = await io.in(room).fetchSockets();
         const polite = session.student_id === user.user_id;
-        socket.emit('joined-session', { sessionId, polite });
+        socket.emit('joined-session', { sessionId, polite, peerCount: sockets.length });
         socket.to(room).emit('peer-joined', {
           userId: user.user_id,
           name: user.name,

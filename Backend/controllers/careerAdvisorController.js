@@ -17,7 +17,7 @@ module.exports = {
   */
   askAdvisor: async (req, res, next) => {
     try {
-      const { prompt } = req.body;
+      const prompt = (req.body.prompt || req.body.question || req.body.query || '').trim();
       if (!prompt) {
         return res.status(400).json({ success: false, message: 'Prompt text is required.' });
       }
@@ -37,15 +37,14 @@ module.exports = {
       `;
 
       // Query Gemini
-      const db = require('../config/db');
       const { GoogleGenerativeAI } = require('@google/generative-ai');
-      
+
       let answer = '';
       const apiKey = process.env.GEMINI_API_KEY;
       if (apiKey && !apiKey.includes('placeholder') && apiKey !== '') {
         try {
           const genAI = new GoogleGenerativeAI(apiKey);
-          const model = genAI.getGenerativeModel({ model: 'gemini-flash-latest' });
+          const model = genAI.getGenerativeModel({ model: aiService.GEMINI_MODEL });
           const genPrompt = `
             You are an expert college placement director and career coach. 
             Below is the academic profile of the student asking the question:

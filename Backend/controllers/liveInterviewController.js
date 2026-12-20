@@ -213,7 +213,10 @@ module.exports = {
       const ctx = await loadAuthorizedSession(req, res, { facultyOnly: true });
       if (ctx.error) return undefined;
 
-      const { commScore, techScore, confScore, feedback } = req.body;
+      const commScore = req.body.commScore ?? req.body.communicationScore;
+      const techScore = req.body.techScore ?? req.body.technicalScore;
+      const confScore = req.body.confScore ?? req.body.confidenceScore;
+      const { feedback } = req.body;
       const scores = [scoreOrNull(commScore), scoreOrNull(techScore), scoreOrNull(confScore)];
       if (scores.some((n) => n === null)) {
         return fail(res, 400, 'Scores must be whole numbers between 0 and 100.');

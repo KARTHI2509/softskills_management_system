@@ -67,14 +67,33 @@ module.exports = {
   */
   requestAIEvaluation: async (req, res, next) => {
     try {
-      const { interviewId, responseText, questionText } = req.body;
-      
-      const aiFeedback = await aiService.evaluateInterviewResponse(questionText, responseText);
-      await MockInterview.submitEvaluation(interviewId, aiFeedback.score, 'AI Automated Evaluation', aiFeedback);
+      const { interviewId, responseText } = req.body;
+      const question = req.body.questionText || req.body.question || 'Tell me about yourself.';
+
+      const aiFeedback = await aiService.evaluateInterviewResponse(question, responseText);
+      if (interviewId) {
+        await MockInterview.submitEvaluation(
+          interviewId,
+          aiFeedback.score,
+          'AI Automated Evaluation',
+          aiFeedback
+        );
+      } else if (req.user?.role === 'STUDENT') {
+        const created = await MockInterview.createInterview(req.user.user_id, '');
+        if (created?.interview_id) {
+          await MockInterview.submitEvaluation(
+            created.interview_id,
+            aiFeedback.score,
+            'AI Automated Evaluation',
+            aiFeedback
+          );
+        }
+      }
 
       return res.status(200).json({
         success: true,
-        feedback: aiFeedback
+        feedback: aiFeedback,
+        ...aiFeedback
       });
     } catch (error) {
       return next(error);

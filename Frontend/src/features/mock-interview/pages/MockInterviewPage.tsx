@@ -87,8 +87,8 @@ export default function MockInterviewPage() {
               className="mb-4 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950"
             >
               <option value="">Tell me about yourself and your key strengths.</option>
-              {questions.map((q) => (
-                <option key={q.question_id} value={q.question_text}>
+              {questions.map((q, idx) => (
+                <option key={q.question_id || `q-${idx}`} value={q.question_text}>
                   {q.question_text}
                 </option>
               ))}

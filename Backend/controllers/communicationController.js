@@ -43,9 +43,10 @@ module.exports = {
   */
   submitExercise: async (req, res, next) => {
     try {
-      const { exerciseId, answerText } = req.body;
-      if (!exerciseId || !answerText) {
-        return res.status(400).json({ success: false, message: 'exerciseId and answerText are required.' });
+      const exerciseId = req.body.exerciseId || 'comm-1';
+      const answerText = (req.body.answerText || req.body.responseText || '').trim();
+      if (!answerText) {
+        return res.status(400).json({ success: false, message: 'answerText is required.' });
       }
 
       // Query database to retrieve the question text or fallback

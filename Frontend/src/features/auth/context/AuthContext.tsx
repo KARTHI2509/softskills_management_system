@@ -87,15 +87,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    queryClient.clear();
+    setUser(null);
     try {
       await authService.logout();
     } catch {
       // Ignore network errors on logout
     }
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    queryClient.clear();
-    setUser(null);
   }, []);
 
   return (

@@ -17,7 +17,7 @@ module.exports = {
   listUsers: async (req, res, next) => {
     try {
       const result = await db.query(
-        'SELECT user_id AS id, name, email, role, department FROM users ORDER BY created_at DESC'
+        'SELECT user_id, user_id AS id, name, email, role, department FROM users ORDER BY created_at DESC'
       );
       return res.status(200).json({
         success: true,

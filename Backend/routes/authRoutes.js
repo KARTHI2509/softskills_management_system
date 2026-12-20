@@ -34,9 +34,9 @@ router.post('/refresh', authController.refresh);
 
 /*
 POST /api/auth/logout
-Destroys session references.
+Destroys session references and clears cookies.
 */
-router.post('/logout', protect, authController.logout);
+router.post('/logout', authController.logout);
 
 /*
 POST /api/auth/forgot-password
