@@ -13,6 +13,7 @@
     "forceConsistentCasingInFileNames": true
   },
   "include": [
+    "types.d.ts",
     "server.js",
     "config/**/*.js",
     "controllers/**/*.js",

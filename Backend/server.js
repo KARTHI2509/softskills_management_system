@@ -2,29 +2,32 @@
 ------------------------------------------------
 File: server.js
 Purpose: Entry server file.
-Responsibilities: Mounts express, global middlewares, routing hubs, database connection test, and port listeners.
-Dependencies: express, cors, dotenv, routes registry, middlewares registry
+Responsibilities: Mounts express, security middlewares, WebSocket signaling, routing hubs, and error handling.
 ------------------------------------------------
 */
 
+const http = require('http');
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
+const rateLimit = require('express-rate-limit');
 const path = require('path');
-// Validates environment first: throws in production if JWT_SECRET is missing/weak.
-const { CORS_ORIGINS, isProd } = require('./config/env');
-const { securityHeaders } = require('./middleware/securityHeaders');
-const { createRateLimiter } = require('./middleware/rateLimiter');
-const { ensureSchema } = require('./config/ensureSchema');
+const fs = require('fs');
 
-// Bypass proxy configuration that hangs outgoing network requests on this system
+const { CORS_ORIGINS } = require('./config/env');
+const { securityHeaders } = require('./middleware/securityHeaders');
+const { csrfProtection } = require('./middleware/csrfMiddleware');
+const { protect } = require('./middleware/authMiddleware');
+const { UPLOADS_DIR } = require('./middleware/uploadMiddleware');
+const { ensureSchema } = require('./config/ensureSchema');
+const { requestLogger } = require('./middleware/loggingMiddleware');
+const { errorHandler } = require('./middleware/errorHandler');
+
 delete process.env.HTTP_PROXY;
 delete process.env.HTTPS_PROXY;
 delete process.env.http_proxy;
 delete process.env.https_proxy;
-
-// Middleware imports
-const { requestLogger } = require('./middleware/loggingMiddleware');
-const { errorHandler } = require('./middleware/errorHandler');
 
 // Route imports
 const authRoutes = require('./routes/authRoutes');
@@ -45,52 +48,70 @@ const adminRoutes = require('./routes/adminRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const liveInterviewRoutes = require('./routes/liveInterviewRoutes');
 
-// Background Jobs
 const { startOverdueTaskJob } = require('./jobs/overdueTaskJob');
 
-// Initialize application
 const app = express();
 
-// Global Middlewares
-// Render/Vercel/other proxies: needed so rate limiting sees the real client IP.
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+app.use(/** @type {any} */ (helmet)({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(securityHeaders);
-app.use(cors({
-  origin: (origin, callback) => {
-    // Allow non-browser clients (no Origin header) and the configured frontends.
-    if (!origin || CORS_ORIGINS.includes(origin)) return callback(null, true);
-    return callback(null, false);
-  },
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
-  maxAge: 86400
-}));
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || CORS_ORIGINS.includes(origin)) return callback(null, true);
+      return callback(null, false);
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
+    maxAge: 86400
+  })
+);
+app.use(cookieParser());
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.use(csrfProtection);
 app.use(requestLogger);
 
-// Static uploads path mapping for local storage files buffering
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Protected file download route (replaces public static /uploads)
+app.get('/api/uploads/:filename', protect, (req, res) => {
+  const safeName = path.basename(String(req.params.filename || ''));
+  if (!safeName || safeName.includes('..')) {
+    return res.status(400).json({ success: false, message: 'Invalid filename' });
+  }
+  const fullPath = path.join(UPLOADS_DIR, safeName);
+  if (!fs.existsSync(fullPath)) {
+    return res.status(404).json({ success: false, message: 'File not found' });
+  }
+  return res.sendFile(fullPath);
+});
 
 // Health Check API
-app.get('/api/health', (req, res) => {
-  res.status(200).json({ 
-    success: true, 
-    status: 'UP', 
+app.get('/api/health', (_req, res) => {
+  res.status(200).json({
+    success: true,
+    status: 'UP',
     timestamp: new Date(),
     environment: process.env.NODE_ENV || 'development'
   });
 });
 
-// Rate limits. Live-interview signaling polls frequently, so it gets its own, higher budget.
-const authLimiter = createRateLimiter({
+// Rate limiters (disabled during automated test runs unless explicitly enabled)
+const isTest = process.env.NODE_ENV === 'test';
+const authLimiter = /** @type {any} */ (rateLimit)({
   windowMs: 15 * 60 * 1000,
-  max: 30,
-  message: 'Too many attempts. Please wait a few minutes and try again.'
+  limit: isTest ? 1000 : 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many attempts. Please wait a few minutes and try again.' }
 });
-const apiLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 1500 });
-const liveLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 600 });
+const apiLimiter = /** @type {any} */ (rateLimit)({
+  windowMs: 15 * 60 * 1000,
+  limit: isTest ? 10000 : 1500,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false
+});
 
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
@@ -98,12 +119,9 @@ app.use('/api/auth/forgot-password', authLimiter);
 app.use('/api/auth/reset-password', authLimiter);
 app.use('/api/auth/send-otp', authLimiter);
 app.use('/api/auth/change-password', authLimiter);
-app.use('/api/live-interview', liveLimiter);
-app.use('/api', (req, res, next) =>
-  req.path.startsWith('/live-interview') || req.path === '/health' ? next() : apiLimiter(req, res, next)
-);
+app.use('/api', (req, res, next) => (req.path === '/health' ? next() : apiLimiter(req, res, next)));
 
-// Mount Specific API Routes
+// Mount API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/student', studentRoutes);
 app.use('/api/faculty', facultyRoutes);
@@ -122,40 +140,37 @@ app.use('/api/coding', codingRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/notifications', notificationRoutes);
 
-
-// Fallback Route (404 Page)
 app.use((req, res, next) => {
   res.status(404);
-  const error = new Error(`Not Found - ${req.originalUrl}`);
-  next(error);
+  next(new Error(`Not Found - ${req.originalUrl}`));
 });
 
-// Centralized Error Interceptor
 app.use(errorHandler);
 
-// Listen
 const PORT = process.env.PORT || 5000;
-const server = app.listen(PORT, () => {
-  console.log(`Server started in ${process.env.NODE_ENV || 'development'} mode on port: ${PORT}`);
-  ensureSchema().catch((err) => console.error('[SCHEMA] Startup migration failed:', err.message));
-  // Start background jobs
-  startOverdueTaskJob();
-});
+const server = http.createServer(app);
 
-// Process-level safety nets.
-// A rejected promise is logged; an uncaught exception leaves the process in an unknown state,
-// so we exit and let the platform (Render/Docker) restart a clean instance.
-process.on('unhandledRejection', (err) => {
-  const detail = err instanceof Error && err.stack ? err.stack : err;
-  console.error('Unhandled Rejection:', detail);
-});
-process.on('uncaughtException', (err) => {
-  console.error('Uncaught Exception:', err && err.stack ? err.stack : err);
-  server.close(() => process.exit(1));
-  setTimeout(() => process.exit(1), 5000).unref();
-});
-process.on('SIGTERM', () => {
-  server.close(() => process.exit(0));
-});
+if (require.main === module) {
+  const { initSignalingServer } = require('./services/signalingService');
+  initSignalingServer(server);
+  server.listen(PORT, () => {
+    console.log(`Server started in ${process.env.NODE_ENV || 'development'} mode on port: ${PORT}`);
+    ensureSchema().catch((err) => console.error('[SCHEMA] Startup migration failed:', err.message));
+    startOverdueTaskJob();
+  });
+
+  process.on('unhandledRejection', (err) => {
+    const detail = err instanceof Error && err.stack ? err.stack : err;
+    console.error('Unhandled Rejection:', detail);
+  });
+  process.on('uncaughtException', (err) => {
+    console.error('Uncaught Exception:', err && err.stack ? err.stack : err);
+    server.close(() => process.exit(1));
+    setTimeout(() => process.exit(1), 5000).unref();
+  });
+  process.on('SIGTERM', () => {
+    server.close(() => process.exit(0));
+  });
+}
 
 module.exports = app;

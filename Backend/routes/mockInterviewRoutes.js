@@ -9,24 +9,11 @@ Dependencies: express, multer, mockInterviewController, authMiddleware
 
 const express = require('express');
 const router = express.Router();
-const multer = require('multer');
-const path = require('path');
 const mockInterviewController = require('../controllers/mockInterviewController');
 const { protect } = require('../middleware/authMiddleware');
 const { validate } = require('../middleware/validate');
+const { mediaUpload } = require('../middleware/uploadMiddleware');
 const { moduleSchemas } = require('../validators/schemas');
-
-// Set up temporary local storage parsing
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, path.join(__dirname, '../uploads'));
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
-  }
-});
-const upload = multer({ storage: storage });
 
 /*
 GET /api/mock-interview/questions
@@ -38,7 +25,7 @@ router.get('/questions', protect, mockInterviewController.getQuestions);
 POST /api/mock-interview/upload-recording
 Interprets video file inputs, uploads to Cloudinary, and registers a mock interview session.
 */
-router.post('/upload-recording', protect, upload.single('video'), mockInterviewController.uploadRecording);
+router.post('/upload-recording', protect, mediaUpload.single('video'), mockInterviewController.uploadRecording);
 
 /*
 POST /api/mock-interview/ai-evaluate

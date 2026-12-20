@@ -40,7 +40,7 @@ export default function StudentDashboardPage() {
 
   const { data: stats, isLoading } = useQuery({
     queryKey: ['student', 'dashboard'],
-    queryFn: () => apiGet<{ success: boolean; data: DashboardStats }>('/student/dashboard')
+    queryFn: () => apiGet<{ success: boolean; stats: DashboardStats }>('/student/dashboard')
   });
 
   const { data: activeStudy } = useQuery({
@@ -85,7 +85,7 @@ export default function StudentDashboardPage() {
 
   if (isLoading) return <PageSkeleton />;
 
-  const d = stats?.data;
+  const d = stats?.stats;
   const certificates = certsData?.certificates ?? [];
 
   return (

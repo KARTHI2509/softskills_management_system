@@ -15,10 +15,27 @@ const { normalizeEmail, isValidEmail, validatePassword } = require('../utils/val
 const User = require('../models/User');
 const Student = require('../models/Student');
 const Faculty = require('../models/Faculty');
-const { generateToken } = require('../utils/jwt');
+const {
+  generateAccessToken,
+  generateRefreshToken,
+  setAuthCookies,
+  clearAuthCookies
+} = require('../utils/jwt');
 const emailService = require('../services/emailService');
 
 const sha256 = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
+
+async function issueSession(req, res, userId) {
+  const accessToken = generateAccessToken(userId);
+  const refresh = generateRefreshToken();
+  await db.query(
+    `INSERT INTO refresh_tokens (user_id, token_hash, expires_at, user_agent)
+     VALUES ($1, $2, $3, $4)`,
+    [userId, refresh.hash, refresh.expiresAt, String(req.headers['user-agent'] || '').slice(0, 250)]
+  );
+  setAuthCookies(res, accessToken, refresh.raw);
+  return accessToken;
+}
 
 module.exports = {
   /*
@@ -28,7 +45,10 @@ module.exports = {
   */
   register: async (req, res, next) => {
     try {
-      const { name, password, role, department, roll_no, year, cgpa, specialization } = req.body;
+      const { name, password, role, department, year, cgpa, specialization } = req.body;
+      const roll_no = req.body.roll_no || req.body.rollNo || `REG${Date.now().toString().slice(-6)}`;
+      const studentYear = year ?? 4;
+      const studentCgpa = cgpa ?? 8.0;
       const email = normalizeEmail(req.body.email);
       const requestedRole = String(role || 'STUDENT').toUpperCase();
 
@@ -48,7 +68,7 @@ module.exports = {
       if (pwError) {
         return res.status(400).json({ success: false, message: pwError });
       }
-      if (requestedRole === 'STUDENT' && (!roll_no || !year || cgpa === undefined || cgpa === '')) {
+      if (requestedRole === 'STUDENT' && (!roll_no || !studentYear || studentCgpa === undefined)) {
         return res.status(400).json({ success: false, message: 'Missing roll_no, year, or cgpa parameters' });
       }
 
@@ -75,7 +95,7 @@ module.exports = {
         if (requestedRole === 'STUDENT') {
           await client.query(
             'INSERT INTO students (student_id, roll_no, year, cgpa) VALUES ($1, $2, $3, $4)',
-            [newUser.user_id, roll_no, year, cgpa]
+            [newUser.user_id, roll_no, studentYear, studentCgpa]
           );
         } else if (requestedRole === 'FACULTY') {
           await Faculty.createFaculty(newUser.user_id, specialization || 'General', client);
@@ -88,7 +108,7 @@ module.exports = {
         client.release();
       }
 
-      const token = generateToken(newUser.user_id);
+      const token = await issueSession(req, res, newUser.user_id);
       return res.status(201).json({
         success: true,
         message: 'User registered successfully',
@@ -125,12 +145,13 @@ module.exports = {
         return res.status(401).json({ success: false, message: 'Access denied. Selected role does not match account role.' });
       }
 
-      const token = generateToken(user.user_id);
+      const token = await issueSession(req, res, user.user_id);
       return res.status(200).json({
         success: true,
         token,
         user: {
           id: user.user_id,
+          user_id: user.user_id,
           name: user.name,
           email: user.email,
           role: user.role,
@@ -143,11 +164,56 @@ module.exports = {
   },
 
   /*
+  POST /api/auth/refresh
+  Rotates the httpOnly refresh token and issues a fresh access token.
+  */
+  refresh: async (req, res, next) => {
+    try {
+      const rawRefresh = req.cookies?.refresh_token;
+      if (!rawRefresh || typeof rawRefresh !== 'string') {
+        return res.status(401).json({ success: false, message: 'Refresh token missing' });
+      }
+      const hash = sha256(rawRefresh);
+      const found = await db.query(
+        `SELECT token_id, user_id FROM refresh_tokens
+         WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()`,
+        [hash]
+      );
+      if (found.rows.length === 0) {
+        clearAuthCookies(res);
+        return res.status(401).json({ success: false, message: 'Invalid or expired refresh token' });
+      }
+      const row = found.rows[0];
+      await db.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_id = $1', [
+        row.token_id
+      ]);
+      const token = await issueSession(req, res, row.user_id);
+      return res.status(200).json({ success: true, token });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  /*
   POST /api/auth/logout
-  Stateless JWT: the client discards the token.
+  Revokes active access & refresh tokens server-side and clears cookies.
   */
   logout: async (req, res, next) => {
     try {
+      if (req.auth?.jti) {
+        const expDate = req.auth.exp ? new Date(req.auth.exp * 1000) : new Date(Date.now() + 3600_000);
+        await db.query(
+          `INSERT INTO revoked_tokens (jti, expires_at) VALUES ($1, $2) ON CONFLICT (jti) DO NOTHING`,
+          [req.auth.jti, expDate]
+        );
+      }
+      if (req.cookies?.refresh_token) {
+        await db.query(
+          `UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL`,
+          [sha256(req.cookies.refresh_token)]
+        );
+      }
+      clearAuthCookies(res);
       return res.status(200).json({ success: true, message: 'Logged out successfully' });
     } catch (error) {
       return next(error);

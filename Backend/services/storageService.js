@@ -42,7 +42,8 @@ module.exports = {
       };
     } catch (error) {
       console.error('Cloudinary upload failure:', error);
-      throw new Error(`Cloudinary upload failed: ${error.message}`);
+      const msg = error instanceof Error ? error.message : String(error);
+      throw new Error(`Cloudinary upload failed: ${msg}`, { cause: error });
     }
   }
 };

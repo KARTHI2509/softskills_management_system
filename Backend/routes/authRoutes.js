@@ -27,6 +27,12 @@ Authenticates credentials.
 router.post('/login', validate(authSchemas.login), authController.login);
 
 /*
+POST /api/auth/refresh
+Rotates refresh cookie and issues a fresh access cookie.
+*/
+router.post('/refresh', authController.refresh);
+
+/*
 POST /api/auth/logout
 Destroys session references.
 */

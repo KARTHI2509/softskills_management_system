@@ -94,7 +94,7 @@ module.exports = {
         console.error('Failed to clean up temp file:', unlinkErr);
       }
 
-      const aiFeedback = await aiService.analyzeResumeATS(parsedText);
+      const aiFeedback = /** @type {any} */ (await aiService.analyzeResumeATS(parsedText));
 
       // Append file metadata for UI history rendering
       aiFeedback.originalName = req.file.originalname;
