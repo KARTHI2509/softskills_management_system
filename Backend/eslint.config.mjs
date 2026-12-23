@@ -18,5 +18,11 @@ export default [
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
       'no-console': 'off'
     }
+  },
+  {
+    files: ['tests/**/*.integration.test.js'],
+    languageOptions: {
+      sourceType: 'module'
+    }
   }
 ];
