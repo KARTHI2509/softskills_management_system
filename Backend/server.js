@@ -97,18 +97,18 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-// Rate limiters (disabled during automated test runs unless explicitly enabled)
-const isTest = process.env.NODE_ENV === 'test';
+// Rate limiters (strict in production, generous in dev/test for E2E suites)
+const isProd = process.env.NODE_ENV === 'production';
 const authLimiter = /** @type {any} */ (rateLimit)({
   windowMs: 15 * 60 * 1000,
-  limit: isTest ? 1000 : 30,
+  limit: isProd ? 30 : 1000,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { success: false, message: 'Too many attempts. Please wait a few minutes and try again.' }
 });
 const apiLimiter = /** @type {any} */ (rateLimit)({
   windowMs: 15 * 60 * 1000,
-  limit: isTest ? 10000 : 1500,
+  limit: isProd ? 1500 : 10000,
   standardHeaders: 'draft-7',
   legacyHeaders: false
 });
