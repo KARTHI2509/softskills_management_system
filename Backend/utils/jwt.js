@@ -26,9 +26,12 @@ function generateRefreshToken() {
 
 /**
  * Sets httpOnly access & refresh cookies plus a readable CSRF token cookie.
+ * Returns the CSRF token so cross-origin frontends (where document.cookie cannot
+ * read cookies from the API domain) can echo it via X-CSRF-Token.
  * @param {import('express').Response} res
  * @param {string} accessToken
  * @param {string} refreshToken
+ * @returns {string}
  */
 function setAuthCookies(res, accessToken, refreshToken) {
   const common = {
@@ -54,6 +57,7 @@ function setAuthCookies(res, accessToken, refreshToken) {
     maxAge: REFRESH_TTL_MS,
     path: '/'
   });
+  return csrfToken;
 }
 
 /**

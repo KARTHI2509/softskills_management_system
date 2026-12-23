@@ -27,12 +27,42 @@ if (INSECURE_SECRETS.has(jwtSecret) || jwtSecret.length < 16) {
   console.warn('[ENV] JWT_SECRET not set - using a temporary random secret for this dev session.');
 }
 
-const FRONTEND_URL = (process.env.FRONTEND_URL || 'https://softskillsmanagementsystem.vercel.app').replace(/\/+$/, '');
+const normalizeOrigin = (value) =>
+  String(value || '')
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .replace(/\/+$/, '');
 
-const DEFAULT_ORIGINS = [FRONTEND_URL, 'http://localhost:5173', 'http://localhost:3000'];
-const CORS_ORIGINS = (process.env.CORS_ORIGINS
-  ? process.env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)
-  : DEFAULT_ORIGINS);
+const FRONTEND_URL = normalizeOrigin(
+  process.env.FRONTEND_URL || 'https://softskillsmanagementsystem.vercel.app'
+);
+
+const DEFAULT_ORIGINS = [
+  FRONTEND_URL,
+  'https://softskillsmanagementsystem.vercel.app',
+  'http://localhost:5173',
+  'http://localhost:3000'
+].map(normalizeOrigin);
+
+const configuredOrigins = process.env.CORS_ORIGINS
+  ? process.env.CORS_ORIGINS.split(',').map(normalizeOrigin).filter(Boolean)
+  : [];
+
+const CORS_ORIGINS = Array.from(new Set([...DEFAULT_ORIGINS, ...configuredOrigins]));
+
+const PROJECT_VERCEL_PREVIEW_RE = /^https:\/\/softskills[-]?management[-]?system(-[a-z0-9-]+)?\.vercel\.app$/i;
+
+/**
+ * Checks whether an incoming request Origin header is permitted for CORS and Socket.IO.
+ * Allows missing origins (curl, server-to-server), normalized allowlisted origins, and
+ * Vercel preview deployments belonging specifically to this project.
+ * @param {string | undefined} origin
+ */
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true;
+  const normalized = normalizeOrigin(origin);
+  return CORS_ORIGINS.includes(normalized) || PROJECT_VERCEL_PREVIEW_RE.test(normalized);
+};
 
 // Roles a visitor may pick for themselves on the public sign-up form.
 // ADMIN and PLACEMENT_OFFICER must always be granted by an existing admin.
@@ -47,5 +77,6 @@ module.exports = {
   JWT_SECRET: jwtSecret,
   FRONTEND_URL,
   CORS_ORIGINS,
+  isAllowedOrigin,
   SELF_REGISTER_ROLES
 };

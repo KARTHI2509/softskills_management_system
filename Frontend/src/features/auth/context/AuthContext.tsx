@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { setCsrfToken } from '../../../shared/api/client';
 import { queryClient } from '../../../shared/api/queryClient';
 import type { User } from '../../../shared/api/types';
 import { authService, type LoginPayload, type RegisterPayload } from '../services/authService';
@@ -39,6 +40,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(null);
       localStorage.removeItem('user');
       localStorage.removeItem('token');
+      setCsrfToken(null);
     } finally {
       setLoading(false);
     }
@@ -61,6 +63,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(null);
         localStorage.removeItem('user');
         localStorage.removeItem('token');
+        setCsrfToken(null);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -73,6 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (payload: LoginPayload) => {
     const res = await authService.login(payload);
     if (res.token) localStorage.setItem('token', res.token);
+    if (res.csrfToken) setCsrfToken(res.csrfToken);
     localStorage.setItem('user', JSON.stringify(res.user));
     setUser(res.user);
     return res.user;
@@ -81,21 +85,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const register = useCallback(async (payload: RegisterPayload) => {
     const res = await authService.register(payload);
     if (res.token) localStorage.setItem('token', res.token);
+    if (res.csrfToken) setCsrfToken(res.csrfToken);
     localStorage.setItem('user', JSON.stringify(res.user));
     setUser(res.user);
     return res.user;
   }, []);
 
   const logout = useCallback(async () => {
+    const logoutPromise = authService.logout().catch(() => {
+      // Ignore network errors on logout
+    });
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    setCsrfToken(null);
     queryClient.clear();
     setUser(null);
-    try {
-      await authService.logout();
-    } catch {
-      // Ignore network errors on logout
-    }
+    void logoutPromise;
   }, []);
 
   return (

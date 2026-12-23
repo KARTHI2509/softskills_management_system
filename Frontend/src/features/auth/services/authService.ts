@@ -21,6 +21,7 @@ export interface RegisterPayload {
 export interface AuthResponse {
   success: boolean;
   token?: string;
+  csrfToken?: string;
   user: User;
   message?: string;
 }

@@ -13,8 +13,25 @@ export const apiClient = axios.create({
   headers: {
     'Content-Type': 'application/json'
   },
-  timeout: 20000
+  timeout: 60000
 });
+
+export function setCsrfToken(csrfToken?: string | null): void {
+  try {
+    if (csrfToken) sessionStorage.setItem('csrf_token', csrfToken);
+    else sessionStorage.removeItem('csrf_token');
+  } catch {
+    // Ignore storage errors in restricted browsing modes
+  }
+}
+
+function getStoredCsrfToken(): string | null {
+  try {
+    return sessionStorage.getItem('csrf_token');
+  } catch {
+    return null;
+  }
+}
 
 apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   // Fallback Bearer token if present (during migration/tests) + CSRF header for cookie auth
@@ -22,7 +39,7 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
-  const csrf = getCookie('csrf_token');
+  const csrf = getCookie('csrf_token') || getStoredCsrfToken();
   if (csrf && config.method && !['get', 'head', 'options'].includes(config.method.toLowerCase())) {
     config.headers['X-CSRF-Token'] = csrf;
   }
@@ -45,7 +62,12 @@ apiClient.interceptors.response.use(
       original._retry = true;
       try {
         if (!refreshPromise) {
-          refreshPromise = apiClient.post('/auth/refresh').then(() => undefined);
+          refreshPromise = apiClient
+            .post<{ token?: string; csrfToken?: string }>('/auth/refresh')
+            .then((res) => {
+              if (res.data?.token) localStorage.setItem('token', res.data.token);
+              if (res.data?.csrfToken) setCsrfToken(res.data.csrfToken);
+            });
         }
         await refreshPromise;
         refreshPromise = null;
@@ -54,6 +76,7 @@ apiClient.interceptors.response.use(
         refreshPromise = null;
         localStorage.removeItem('token');
         localStorage.removeItem('user');
+        setCsrfToken(null);
       }
     }
     return Promise.reject(error);
@@ -83,7 +106,17 @@ export async function apiDelete<T>(url: string): Promise<T> {
 export function getApiErrorMessage(err: unknown, fallback = 'Something went wrong'): string {
   if (axios.isAxiosError(err)) {
     const data = err.response?.data as { message?: string } | undefined;
-    return data?.message || err.message || fallback;
+    if (data?.message) return data.message;
+    if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT') {
+      return 'Request timed out while the server wakes up. Please try again in a moment.';
+    }
+    if (err.response?.status === 429) {
+      return 'Server is temporarily rate-limited or waking up. Please wait a minute and try again.';
+    }
+    if (!err.response) {
+      return 'Unable to reach the server. It may be waking up or temporarily unavailable — please try again in a minute.';
+    }
+    return err.message || fallback;
   }
   if (err instanceof Error) return err.message;
   return fallback;

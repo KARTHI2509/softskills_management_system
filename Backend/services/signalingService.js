@@ -1,7 +1,7 @@
 const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 const db = require('../config/db');
-const { CORS_ORIGINS, JWT_SECRET } = require('../config/env');
+const { isAllowedOrigin, JWT_SECRET } = require('../config/env');
 
 function parseCookie(cookieHeader, name) {
   if (!cookieHeader) return '';
@@ -16,7 +16,10 @@ function parseCookie(cookieHeader, name) {
 function initSignalingServer(httpServer) {
   const io = new Server(httpServer, {
     cors: {
-      origin: CORS_ORIGINS,
+      origin: (origin, callback) => {
+        if (isAllowedOrigin(origin)) return callback(null, true);
+        return callback(new Error('Origin not allowed'));
+      },
       credentials: true
     }
   });

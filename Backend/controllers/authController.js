@@ -33,8 +33,8 @@ async function issueSession(req, res, userId) {
      VALUES ($1, $2, $3, $4)`,
     [userId, refresh.hash, refresh.expiresAt, String(req.headers['user-agent'] || '').slice(0, 250)]
   );
-  setAuthCookies(res, accessToken, refresh.raw);
-  return accessToken;
+  const csrfToken = setAuthCookies(res, accessToken, refresh.raw);
+  return { token: accessToken, csrfToken };
 }
 
 module.exports = {
@@ -108,11 +108,12 @@ module.exports = {
         client.release();
       }
 
-      const token = await issueSession(req, res, newUser.user_id);
+      const { token, csrfToken } = await issueSession(req, res, newUser.user_id);
       return res.status(201).json({
         success: true,
         message: 'User registered successfully',
         token,
+        csrfToken,
         user: newUser
       });
     } catch (error) {
@@ -145,10 +146,11 @@ module.exports = {
         return res.status(401).json({ success: false, message: 'Access denied. Selected role does not match account role.' });
       }
 
-      const token = await issueSession(req, res, user.user_id);
+      const { token, csrfToken } = await issueSession(req, res, user.user_id);
       return res.status(200).json({
         success: true,
         token,
+        csrfToken,
         user: {
           id: user.user_id,
           user_id: user.user_id,
@@ -187,8 +189,8 @@ module.exports = {
       await db.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_id = $1', [
         row.token_id
       ]);
-      const token = await issueSession(req, res, row.user_id);
-      return res.status(200).json({ success: true, token });
+      const { token, csrfToken } = await issueSession(req, res, row.user_id);
+      return res.status(200).json({ success: true, token, csrfToken });
     } catch (error) {
       return next(error);
     }

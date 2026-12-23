@@ -20,7 +20,10 @@ function csrfProtection(req, res, next) {
     return next();
   }
   const hasCookieSession = Boolean(req.cookies?.access_token);
-  if (!hasCookieSession) {
+  const hasBearerAuth =
+    typeof req.headers.authorization === 'string' &&
+    req.headers.authorization.startsWith('Bearer ');
+  if (!hasCookieSession || hasBearerAuth) {
     return next();
   }
 

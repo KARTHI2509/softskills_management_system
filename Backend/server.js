@@ -15,7 +15,7 @@ const rateLimit = require('express-rate-limit');
 const path = require('path');
 const fs = require('fs');
 
-const { CORS_ORIGINS } = require('./config/env');
+const { isAllowedOrigin } = require('./config/env');
 const { securityHeaders } = require('./middleware/securityHeaders');
 const { csrfProtection } = require('./middleware/csrfMiddleware');
 const { protect } = require('./middleware/authMiddleware');
@@ -59,7 +59,8 @@ app.use(securityHeaders);
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || CORS_ORIGINS.includes(origin)) return callback(null, true);
+      if (isAllowedOrigin(origin)) return callback(null, true);
+      console.warn(`[CORS] Blocked origin: ${origin}`);
       return callback(null, false);
     },
     credentials: true,
