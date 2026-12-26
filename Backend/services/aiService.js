@@ -119,8 +119,46 @@ const codingSchema = z.object({
   feedback: z.string().min(1)
 });
 
+function isGeminiConfigured() {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  return Boolean(apiKey && !apiKey.includes('placeholder'));
+}
+
+function getAiStatus() {
+  return {
+    configured: isGeminiConfigured(),
+    model: GEMINI_MODEL
+  };
+}
+
 module.exports = {
   GEMINI_MODEL,
+  isGeminiConfigured,
+  getAiStatus,
+
+  askCareerAdvisor: async (promptText) => {
+    const genAI = getGeminiClient();
+    if (!genAI) return { success: false, source: 'fallback', model: GEMINI_MODEL, answer: '' };
+
+    for (let attempt = 0; attempt <= AI_MAX_RETRIES; attempt++) {
+      try {
+        const model = genAI.getGenerativeModel({ model: GEMINI_MODEL });
+        const result = await withTimeout(model.generateContent(promptText), AI_TIMEOUT_MS);
+        const answer = result.response.text().trim();
+        if (answer) {
+          return { success: true, source: 'gemini', model: GEMINI_MODEL, answer };
+        }
+      } catch (err) {
+        if (attempt === AI_MAX_RETRIES) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.warn(`[AI] Career advisor fallback (${GEMINI_MODEL}): ${msg}`);
+        } else {
+          await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+        }
+      }
+    }
+    return { success: false, source: 'fallback', model: GEMINI_MODEL, answer: '' };
+  },
 
   evaluateInterviewResponse: async (question, responseText, _toneMetrics = {}) => {
     const clean = (responseText || '').trim();
@@ -132,7 +170,7 @@ Answer: ${JSON.stringify(clean)}`;
 
     const ai = await callGeminiJson(prompt, interviewSchema);
     if (ai) {
-      return { success: true, source: 'gemini', ...ai };
+      return { success: true, source: 'gemini', model: GEMINI_MODEL, ...ai };
     }
 
     const words = clean.split(/\s+/).filter(Boolean).length;
@@ -142,6 +180,7 @@ Answer: ${JSON.stringify(clean)}`;
     return {
       success: true,
       source: 'fallback',
+      model: GEMINI_MODEL,
       score,
       clarityScore: Math.max(40, score - localFillers.count * 4),
       structureScore: hasStar ? 85 : 62,
@@ -167,13 +206,15 @@ Answer: ${JSON.stringify(clean)}`;
 {"atsScore":0-100,"extractedSkills":[string],"missingKeywords":[string],"suggestions":[string]}
 Resume: ${JSON.stringify((resumeRawText || '').slice(0, 8000))}`;
     const ai = await callGeminiJson(prompt, atsSchema);
-    if (ai) return { success: true, ...ai };
+    if (ai) return { success: true, source: 'gemini', model: GEMINI_MODEL, ...ai };
 
     const text = resumeRawText || '';
     const hasMetrics = /\d+%|\$\d+|\d+\+/.test(text);
     const score = Math.min(92, 55 + (text.length > 300 ? 15 : 5) + (hasMetrics ? 12 : 0));
     return {
       success: true,
+      source: 'fallback',
+      model: GEMINI_MODEL,
       atsScore: score,
       extractedSkills: ['Communication', 'Problem Solving'],
       missingKeywords: hasMetrics ? [] : ['Quantifiable impact metrics'],
@@ -188,9 +229,11 @@ Resume: ${JSON.stringify((resumeRawText || '').slice(0, 8000))}`;
     const prompt = `Rewrite this ${sectionType} resume section to be concise, ATS-friendly, and impact-focused. Return ONLY JSON: {"rewrittenText": string}
 Text: ${JSON.stringify((rawText || '').slice(0, 4000))}`;
     const ai = await callGeminiJson(prompt, rewriteSchema);
-    if (ai) return { success: true, ...ai };
+    if (ai) return { success: true, source: 'gemini', model: GEMINI_MODEL, ...ai };
     return {
       success: true,
+      source: 'fallback',
+      model: GEMINI_MODEL,
       rewrittenText: `Results-driven candidate with hands-on experience in ${(rawText || '').trim()}.`
     };
   },
@@ -200,9 +243,11 @@ Text: ${JSON.stringify((rawText || '').slice(0, 4000))}`;
 {"score":0-100,"feedback":string,"counterArgument":string}
 Topic: ${JSON.stringify(topic)} | Stance: ${JSON.stringify(stance)} | Argument: ${JSON.stringify(argument)}`;
     const ai = await callGeminiJson(prompt, gdSchema);
-    if (ai) return { success: true, ...ai };
+    if (ai) return { success: true, source: 'gemini', model: GEMINI_MODEL, ...ai };
     return {
       success: true,
+      source: 'fallback',
+      model: GEMINI_MODEL,
       score: (argument || '').length > 60 ? 80 : 65,
       feedback: 'Clear viewpoint. Support your argument with a real-world data point or example.',
       counterArgument: `While ${topic} offers clear benefits, consider the implementation cost and scalability trade-offs.`
@@ -213,9 +258,11 @@ Topic: ${JSON.stringify(topic)} | Stance: ${JSON.stringify(stance)} | Argument: 
     const prompt = `Grade this answer (0-100). Return ONLY JSON: {"score":0-100,"feedback":string}
 Question: ${JSON.stringify(questionText)} | Answer: ${JSON.stringify(studentAnswer)}`;
     const ai = await callGeminiJson(prompt, subjectiveSchema);
-    if (ai) return { success: true, ...ai };
+    if (ai) return { success: true, source: 'gemini', model: GEMINI_MODEL, ...ai };
     return {
       success: true,
+      source: 'fallback',
+      model: GEMINI_MODEL,
       score: (studentAnswer || '').trim().length > 40 ? 78 : 55,
       feedback: 'Answer recorded. Add concrete examples to strengthen your explanation.'
     };
@@ -229,10 +276,12 @@ Description: ${JSON.stringify(challengeDescription)}
 TestCases: ${JSON.stringify(testCases)}
 Code: ${JSON.stringify((code || '').slice(0, 6000))}`;
     const ai = await callGeminiJson(prompt, codingSchema);
-    if (ai) return { success: true, ...ai };
+    if (ai) return { success: true, source: 'gemini', model: GEMINI_MODEL, ...ai };
     const hasReturn = /return\s+/i.test(code || '');
     return {
       success: true,
+      source: 'fallback',
+      model: GEMINI_MODEL,
       passed: hasReturn ? total : 0,
       total,
       score: hasReturn ? 80 : 30,

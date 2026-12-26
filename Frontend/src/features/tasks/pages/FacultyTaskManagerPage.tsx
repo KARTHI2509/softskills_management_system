@@ -41,6 +41,29 @@ export default function FacultyTaskManagerPage() {
     onError: (err) => toast.error(getApiErrorMessage(err))
   });
 
+  const { data: myStudentsData } = useQuery({
+    queryKey: ['faculty', 'my-students'],
+    queryFn: () =>
+      apiGet<{ success: boolean; students: { user_id: string; name: string }[] }>(
+        '/faculty/my-students'
+      )
+  });
+
+  const assignBatchMutation = useMutation({
+    mutationFn: (taskId: string) => {
+      const studentIds = (myStudentsData?.students ?? []).map((s) => s.user_id);
+      if (studentIds.length === 0) {
+        throw new Error('Assign students to your batch on the Faculty Hub first.');
+      }
+      return apiPost(`/faculty/tasks/${taskId}/assign`, { studentIds });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['faculty'] });
+      toast.success('Task assigned to your batch.');
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err))
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiDelete(`/faculty/tasks/${id}`),
     onSuccess: () => {
@@ -52,6 +75,7 @@ export default function FacultyTaskManagerPage() {
 
   if (isLoading) return <PageSkeleton />;
   const tasks = data?.tasks ?? [];
+  const batchCount = myStudentsData?.students?.length ?? 0;
 
   return (
     <div className="space-y-6">
@@ -116,8 +140,17 @@ export default function FacultyTaskManagerPage() {
                   <p className="font-medium">{t.title}</p>
                   <p className="text-xs text-slate-500">{t.description}</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="info">{t.task_type}</Badge>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={batchCount === 0}
+                    loading={assignBatchMutation.isPending}
+                    onClick={() => assignBatchMutation.mutate(t.task_id)}
+                  >
+                    Assign to Batch ({batchCount})
+                  </Button>
                   <Button
                     size="sm"
                     variant="ghost"

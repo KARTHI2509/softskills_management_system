@@ -17,7 +17,7 @@ module.exports = {
   */
   getEligibleStudents: async (minCgpa = 7.0, minScore = 60) => {
     const res = await db.query(
-      `SELECT u.name, u.email, u.department, s.roll_no, s.cgpa, s.placement_score
+      `SELECT u.user_id, u.name, u.email, u.department, s.roll_no, s.cgpa, s.placement_score
        FROM users u
        JOIN students s ON u.user_id = s.student_id
        WHERE s.cgpa >= $1 AND s.placement_score >= $2

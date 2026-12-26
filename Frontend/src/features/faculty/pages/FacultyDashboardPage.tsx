@@ -18,6 +18,8 @@ interface StudentRow {
   roll_no: string;
   cgpa: number;
   placement_score: number;
+  pending_tasks?: number | string;
+  completed_tasks?: number | string;
 }
 
 export default function FacultyDashboardPage() {
@@ -57,6 +59,13 @@ export default function FacultyDashboardPage() {
   const myStudents = myStudentsData?.students ?? [];
   const allStudents = allStudentsData?.students ?? [];
   const myIds = new Set(myStudents.map((s) => s.user_id));
+  const avgBatchScore =
+    myStudents.length > 0
+      ? Math.round(
+          myStudents.reduce((acc, s) => acc + Number(s.placement_score || 0), 0) / myStudents.length
+        )
+      : 0;
+  const totalPendingTasks = myStudents.reduce((acc, s) => acc + Number(s.pending_tasks || 0), 0);
 
   return (
     <div className="space-y-6">
@@ -67,12 +76,18 @@ export default function FacultyDashboardPage() {
             Mentor assigned students, schedule live interviews, and track batch readiness.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link
             to="/faculty/tasks"
             className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
           >
             Manage Tasks
+          </Link>
+          <Link
+            to="/faculty/questions"
+            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+          >
+            Question Bank
           </Link>
           <Link
             to="/live-interview/schedule"
@@ -81,6 +96,25 @@ export default function FacultyDashboardPage() {
             Schedule Interview
           </Link>
         </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <span className="text-xs font-medium uppercase text-slate-500">Assigned Students</span>
+          <p className="mt-2 text-3xl font-bold">{myStudents.length}</p>
+        </Card>
+        <Card>
+          <span className="text-xs font-medium uppercase text-slate-500">Total Students</span>
+          <p className="mt-2 text-3xl font-bold">{allStudents.length}</p>
+        </Card>
+        <Card>
+          <span className="text-xs font-medium uppercase text-slate-500">Batch Avg Readiness</span>
+          <p className="mt-2 text-3xl font-bold">{avgBatchScore}%</p>
+        </Card>
+        <Card>
+          <span className="text-xs font-medium uppercase text-slate-500">Pending Tasks</span>
+          <p className="mt-2 text-3xl font-bold">{totalPendingTasks}</p>
+        </Card>
       </div>
 
       <Card>
@@ -101,6 +135,8 @@ export default function FacultyDashboardPage() {
                 <tr>
                   <th className="py-3 pr-4">Name</th>
                   <th className="py-3 pr-4">Roll No</th>
+                  <th className="py-3 pr-4">Dept / CGPA</th>
+                  <th className="py-3 pr-4">Tasks</th>
                   <th className="py-3 pr-4">Readiness</th>
                   <th className="py-3">Actions</th>
                 </tr>
@@ -117,6 +153,12 @@ export default function FacultyDashboardPage() {
                       </Link>
                     </td>
                     <td className="py-3 pr-4 text-slate-500">{s.roll_no}</td>
+                    <td className="py-3 pr-4 text-slate-500">
+                      {s.department} · {Number(s.cgpa || 0).toFixed(2)}
+                    </td>
+                    <td className="py-3 pr-4 text-xs text-slate-500">
+                      {s.completed_tasks ?? 0} done / {s.pending_tasks ?? 0} pending
+                    </td>
                     <td className="py-3 pr-4">
                       <Badge variant="info">{s.placement_score}%</Badge>
                     </td>

@@ -67,10 +67,14 @@ module.exports = {
          LIMIT 1`
       );
 
+      const upcomingInterviewsRes = await db.query(
+        `SELECT COUNT(*)::int as count FROM live_interview_sessions WHERE status = 'SCHEDULED' AND scheduled_at >= NOW()`
+      ).catch(() => ({ rows: [{ count: 0 }] }));
+
       const totalRegistered = totalRes.rows[0]?.total || 0;
       const placementReady = readyRes.rows[0]?.ready || 0;
       const needsTraining = needsRes.rows[0]?.needs || 0;
-      const topDepartment = topDeptRes.rows[0]?.department || 'CSE';
+      const topDepartment = topDeptRes.rows[0]?.department || 'N/A';
 
       return res.status(200).json({
         success: true,
@@ -79,10 +83,7 @@ module.exports = {
           placementReady,
           needsTraining,
           topDepartment,
-          upcomingVisits: [
-            { company: 'Google', date: '2026-08-15' },
-            { company: 'Microsoft', date: '2026-09-01' }
-          ]
+          scheduledInterviews: upcomingInterviewsRes.rows[0]?.count || 0
         }
       });
     } catch (error) {

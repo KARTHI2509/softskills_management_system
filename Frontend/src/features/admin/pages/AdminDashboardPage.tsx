@@ -15,6 +15,13 @@ interface AdminStats {
   faculty: number;
   placementOfficers: number;
   admins: number;
+  dbStatus?: string;
+  ai?: {
+    configured: boolean;
+    model: string;
+  };
+  emailConfigured?: boolean;
+  turnConfigured?: boolean;
 }
 
 const ROLES: UserRole[] = ['STUDENT', 'FACULTY', 'PLACEMENT_OFFICER', 'ADMIN'];
@@ -77,6 +84,40 @@ export default function AdminDashboardPage() {
           </p>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader
+          title="System & Integration Status"
+          description="Live configuration checks (no secrets are exposed)."
+        />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800">
+            <span className="font-medium">Database</span>
+            <Badge variant="success">{stats?.dbStatus || 'Connected'}</Badge>
+          </div>
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800">
+            <div>
+              <p className="font-medium">Gemini AI</p>
+              <p className="text-[11px] text-slate-500">{stats?.ai?.model || 'gemini-3.5-flash-lite'}</p>
+            </div>
+            <Badge variant={stats?.ai?.configured ? 'success' : 'warning'}>
+              {stats?.ai?.configured ? 'Active' : 'Fallback'}
+            </Badge>
+          </div>
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800">
+            <span className="font-medium">Email / OTP</span>
+            <Badge variant={stats?.emailConfigured ? 'success' : 'warning'}>
+              {stats?.emailConfigured ? 'Configured' : 'Missing'}
+            </Badge>
+          </div>
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800">
+            <span className="font-medium">WebRTC TURN</span>
+            <Badge variant={stats?.turnConfigured ? 'success' : 'warning'}>
+              {stats?.turnConfigured ? 'Configured' : 'STUN Only'}
+            </Badge>
+          </div>
+        </div>
+      </Card>
 
       <Card>
         <CardHeader

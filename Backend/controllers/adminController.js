@@ -66,16 +66,45 @@ module.exports = {
   */
   getSystemStats: async (req, res, next) => {
     try {
-      const countRes = await db.query('SELECT COUNT(*) FROM users');
-      const totalAccounts = parseInt(countRes.rows[0].count) || 0;
+      const aiService = require('../services/aiService');
+      const countRes = await db.query(`
+        SELECT
+          COUNT(*)::int AS total,
+          COUNT(*) FILTER (WHERE role = 'STUDENT')::int AS students,
+          COUNT(*) FILTER (WHERE role = 'FACULTY')::int AS faculty,
+          COUNT(*) FILTER (WHERE role = 'PLACEMENT_OFFICER')::int AS placement_officers,
+          COUNT(*) FILTER (WHERE role = 'ADMIN')::int AS admins
+        FROM users
+      `);
+      const row = countRes.rows[0] || {};
+      const totalUsers = row.total || 0;
+      const ai = aiService.getAiStatus();
+      const emailConfigured = Boolean(
+        process.env.EMAIL_STUB === 'true' ||
+          (process.env.SMTP_USER && process.env.SMTP_PASS) ||
+          process.env.BREVO_API_KEY ||
+          process.env.RESEND_API_KEY
+      );
+      const turnConfigured = Boolean(
+        process.env.TURN_URLS &&
+          (process.env.TURN_SHARED_SECRET ||
+            (process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL))
+      );
 
       return res.status(200).json({
         success: true,
         stats: {
-          totalAccounts,
-          activeEndpoints: 48,
+          totalUsers,
+          totalAccounts: totalUsers,
+          students: row.students || 0,
+          faculty: row.faculty || 0,
+          placementOfficers: row.placement_officers || 0,
+          admins: row.admins || 0,
           dbStatus: 'Connected',
-          status: 'Operational'
+          status: 'Operational',
+          ai,
+          emailConfigured,
+          turnConfigured
         }
       });
     } catch (error) {

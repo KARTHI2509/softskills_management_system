@@ -36,31 +36,20 @@ module.exports = {
         Mock Interview Rating: ${reports.interview.average || 0}%
       `;
 
-      // Query Gemini
-      const { GoogleGenerativeAI } = require('@google/generative-ai');
+      // Query Gemini through shared aiService (pinned model, timeout, retries)
+      const genPrompt = `
+        You are an expert college placement director and career coach.
+        Below is the academic profile of the student asking the question:
+        ${context}
 
-      let answer = '';
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (apiKey && !apiKey.includes('placeholder') && apiKey !== '') {
-        try {
-          const genAI = new GoogleGenerativeAI(apiKey);
-          const model = genAI.getGenerativeModel({ model: aiService.GEMINI_MODEL });
-          const genPrompt = `
-            You are an expert college placement director and career coach. 
-            Below is the academic profile of the student asking the question:
-            ${context}
-            
-            Student Question: "${prompt}"
-            
-            Provide an encouraging, highly structured, and actionable guidance response. 
-            Include bullet-points with concrete resources, tools, or roadmap steps.
-          `;
-          const result = await model.generateContent(genPrompt);
-          answer = result.response.text();
-        } catch (err) {
-          console.error('Gemini advisor lookup failed, fallback to rules engine:', err);
-        }
-      }
+        Student Question: "${prompt}"
+
+        Provide an encouraging, highly structured, and actionable guidance response.
+        Include bullet-points with concrete resources, tools, or roadmap steps.
+      `;
+      const aiResult = await aiService.askCareerAdvisor(genPrompt);
+      let answer = aiResult.answer;
+      const source = aiResult.source;
 
       if (!answer) {
         // Heuristics offline engine based on keywords
@@ -139,13 +128,15 @@ ${tierAdvice}
           answer = `Welcome ${name}! Based on your academic details (CGPA: **${cgpa}**, Department: **${dept}**), here are your general career preparation guidelines:
           
 *   Your **Placement Readiness Index** stands at **${placementScore}%**.
-*   Your **Communication & Subjective Average** is **${reports.writtenAnswers.average || 88}%**.
+*   Your **Communication & Subjective Average** is **${reports.writtenAnswers.average || 0}%**.
 *   Try asking me specific inquiries like **"Which company suits me?"**, **"Salary expectations"**, or **"Resume suggestions"** to get detailed breakdowns!`;
         }
       }
 
       return res.status(200).json({
         success: true,
+        source,
+        model: aiResult.model,
         answer
       });
     } catch (error) {
