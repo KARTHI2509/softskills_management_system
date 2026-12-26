@@ -24,7 +24,7 @@ module.exports = {
         [userId, message, targetUrl]
       );
       return res.rows[0];
-    } catch (error) {
+    } catch (_error) {
       // Fallback if target_url column is not yet migrated
       try {
         const fallbackRes = await db.query(

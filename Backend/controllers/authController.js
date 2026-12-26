@@ -9,8 +9,9 @@ Dependencies: User, Student, Faculty, jwt utils, bcryptjs, emailService
 
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 const db = require('../config/db');
-const { SELF_REGISTER_ROLES } = require('../config/env');
+const { SELF_REGISTER_ROLES, JWT_SECRET } = require('../config/env');
 const { normalizeEmail, isValidEmail, validatePassword } = require('../utils/validators');
 const User = require('../models/User');
 const Student = require('../models/Student');
@@ -202,11 +203,32 @@ module.exports = {
   */
   logout: async (req, res, next) => {
     try {
-      if (req.auth?.jti) {
-        const expDate = req.auth.exp ? new Date(req.auth.exp * 1000) : new Date(Date.now() + 3600_000);
+      let jti = req.auth?.jti;
+      let exp = req.auth?.exp;
+      if (!jti) {
+        const header = req.headers.authorization || '';
+        const rawToken = req.cookies?.access_token
+          ? String(req.cookies.access_token).trim()
+          : header.startsWith('Bearer ')
+            ? header.slice(7).trim()
+            : '';
+        if (rawToken) {
+          try {
+            const decoded = /** @type {import('jsonwebtoken').JwtPayload} */ (
+              jwt.verify(rawToken, JWT_SECRET, { algorithms: ['HS256'] })
+            );
+            jti = decoded.jti;
+            exp = decoded.exp;
+          } catch {
+            // Token already expired or invalid; continue clearing cookies and refresh token
+          }
+        }
+      }
+      if (jti) {
+        const expDate = exp ? new Date(exp * 1000) : new Date(Date.now() + 3600_000);
         await db.query(
           `INSERT INTO revoked_tokens (jti, expires_at) VALUES ($1, $2) ON CONFLICT (jti) DO NOTHING`,
-          [req.auth.jti, expDate]
+          [jti, expDate]
         );
       }
       if (req.cookies?.refresh_token) {

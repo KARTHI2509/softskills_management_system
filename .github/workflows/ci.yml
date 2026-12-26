@@ -9,6 +9,25 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: softskills_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgres://postgres:ci_test_password@localhost:5432/softskills_test
+      JWT_SECRET: ci_test_jwt_secret_change_me_32_characters_long
+      EMAIL_STUB: "true"
     defaults:
       run:
         working-directory: Backend
@@ -23,6 +42,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test:node
+      - run: npm test
 
   frontend:
     runs-on: ubuntu-latest

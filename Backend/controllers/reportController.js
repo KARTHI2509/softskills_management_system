@@ -7,7 +7,6 @@ Dependencies: Student, Placement
 ------------------------------------------------
 */
 
-const Student = require('../models/Student');
 const Placement = require('../models/Placement');
 
 module.exports = {

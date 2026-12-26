@@ -11,7 +11,7 @@ Dependencies: dotenv
 Global error handling middleware.
 Intercepts errors, sets response statuses, and formats return payloads.
 */
-const errorHandler = (err, req, res, next) => {
+const errorHandler = (err, req, res, _next) => {
   const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
   console.error('System Exception caught:', err.message, err.stack);
 
