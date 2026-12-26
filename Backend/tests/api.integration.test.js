@@ -207,5 +207,143 @@ describe('API Security, RBAC, Auth & Core Modules Integration', () => {
       .set('Authorization', `Bearer ${admin.token}`);
     expect(adminUsers.status).toBe(200);
     expect(adminUsers.body.users.length).toBeGreaterThanOrEqual(4);
+
+    const adminStats = await request(app)
+      .get('/api/admin/stats')
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(adminStats.status).toBe(200);
+    expect(adminStats.body.stats.totalUsers).toBeGreaterThanOrEqual(4);
+    expect(adminStats.body.stats.ai?.model).toBeTruthy();
+  });
+
+  it('supports full Placement Drives lifecycle, eligibility, offer tracking, CSV & NIRF reports, and profile verification', async () => {
+    // Student cannot create a drive
+    const denied = await request(app)
+      .post('/api/placement/drives')
+      .set('Authorization', `Bearer ${student.token}`)
+      .send({ company_name: 'DeniedCo', role_title: 'SDE', ctc_lpa: 10 });
+    expect(denied.status).toBe(403);
+
+    // Placement Officer publishes an ineligible drive (high CGPA)
+    const hardDrive = await request(app)
+      .post('/api/placement/drives')
+      .set('Authorization', `Bearer ${placement.token}`)
+      .send({
+        company_name: 'StrictCorp',
+        role_title: 'Quant Engineer',
+        ctc_lpa: 25,
+        min_cgpa: 9.9,
+        max_backlogs: 0
+      });
+    expect(hardDrive.status).toBe(201);
+    const failApply = await request(app)
+      .post(`/api/placement/drives/${hardDrive.body.drive.drive_id}/apply`)
+      .set('Authorization', `Bearer ${student.token}`);
+    expect(failApply.status).toBe(400);
+
+    // Placement Officer publishes an eligible drive
+    const driveRes = await request(app)
+      .post('/api/placement/drives')
+      .set('Authorization', `Bearer ${placement.token}`)
+      .send({
+        company_name: 'AcmeTech',
+        role_title: 'Software Engineer',
+        ctc_lpa: 12.5,
+        min_cgpa: 7.0,
+        max_backlogs: 0,
+        eligible_departments: ['CSE']
+      });
+    expect(driveRes.status).toBe(201);
+    const driveId = driveRes.body.drive.drive_id;
+
+    // Student sees drive as eligible and applies
+    const listRes = await request(app)
+      .get('/api/placement/drives')
+      .set('Authorization', `Bearer ${student.token}`);
+    expect(listRes.status).toBe(200);
+    const foundDrive = listRes.body.drives.find((d) => d.drive_id === driveId);
+    expect(foundDrive.eligible).toBe(true);
+
+    const applyRes = await request(app)
+      .post(`/api/placement/drives/${driveId}/apply`)
+      .set('Authorization', `Bearer ${student.token}`);
+    expect(applyRes.status).toBe(201);
+    const appId = applyRes.body.application.application_id;
+
+    // Duplicate apply blocked
+    const dupRes = await request(app)
+      .post(`/api/placement/drives/${driveId}/apply`)
+      .set('Authorization', `Bearer ${student.token}`);
+    expect(dupRes.status).toBe(409);
+
+    // Placement Officer advances round and records offer
+    const updateRes = await request(app)
+      .put(`/api/placement/applications/${appId}`)
+      .set('Authorization', `Bearer ${placement.token}`)
+      .send({ current_round: 'HR Interview', status: 'OFFERED', offered_ctc: 12.5 });
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body.application.status).toBe('OFFERED');
+
+    // Shortlist CSV export works
+    const csvRes = await request(app)
+      .get(`/api/placement/drives/${driveId}/export-csv`)
+      .set('Authorization', `Bearer ${placement.token}`);
+    expect(csvRes.status).toBe(200);
+    expect(csvRes.headers['content-type']).toContain('text/csv');
+    expect(csvRes.text).toContain('Test Student');
+
+    // NAAC/NIRF report aggregates real offer
+    const nirfRes = await request(app)
+      .get('/api/placement/nirf-report')
+      .set('Authorization', `Bearer ${placement.token}`);
+    expect(nirfRes.status).toBe(200);
+    expect(nirfRes.body.report.totalOffers).toBeGreaterThanOrEqual(1);
+    expect(nirfRes.body.report.highestCtc).toBeGreaterThanOrEqual(12.5);
+
+    // TPO verifies student academic profile
+    const verifyRes = await request(app)
+      .put(`/api/placement/students/${student.user.user_id}/verify`)
+      .set('Authorization', `Bearer ${placement.token}`)
+      .send({ verified: true });
+    expect(verifyRes.status).toBe(200);
+    expect(verifyRes.body.student.profile_verified).toBe(true);
+  });
+
+  it('supports JD-matched Resume ATS, AI Rewrite, Follow-Up Mock Interview, and Public Certificate Verify', async () => {
+    const rewriteRes = await request(app)
+      .post('/api/resume/ai-rewrite')
+      .set('Authorization', `Bearer ${student.token}`)
+      .send({ resumeText: 'Built React and Node.js APIs for campus projects.', targetRole: 'Full Stack Engineer' });
+    expect(rewriteRes.status).toBe(200);
+    expect(rewriteRes.body.rewrittenText).toBeTruthy();
+
+    const atsRes = await request(app)
+      .post('/api/resume/evaluate-json')
+      .set('Authorization', `Bearer ${student.token}`)
+      .send({
+        targetRole: 'Full Stack Engineer',
+        jobDescription: 'Seeking engineer skilled in React, TypeScript, Docker, and Kubernetes.',
+        resumeData: { fullName: 'Test Student', skills: ['React', 'TypeScript', 'Node.js'] }
+      });
+    expect(atsRes.status).toBe(200);
+    expect(atsRes.body.atsScore).toBeGreaterThanOrEqual(0);
+    expect(typeof atsRes.body.jdMatchScore).toBe('number');
+
+    const followUpRes = await request(app)
+      .post('/api/mock-interview/follow-up')
+      .set('Authorization', `Bearer ${student.token}`)
+      .send({
+        question: 'Tell me about a project you built.',
+        responseText: 'I built a PostgreSQL-backed API and improved response times by 35 percent.',
+        targetRole: 'Backend Engineer',
+        history: []
+      });
+    expect(followUpRes.status).toBe(200);
+    expect(followUpRes.body.nextQuestion).toBeTruthy();
+    expect(['gemini', 'fallback']).toContain(followUpRes.body.source);
+
+    // Public certificate verification returns 404 for unknown hash without auth
+    const badCert = await request(app).get('/api/certificates/verify/NOTREALHASH1234');
+    expect(badCert.status).toBe(404);
   });
 });

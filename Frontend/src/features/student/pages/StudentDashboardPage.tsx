@@ -244,8 +244,9 @@ export default function StudentDashboardPage() {
 
       <Card>
         <CardHeader title="Quick Practice Modules" />
-        <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-7">
           {[
+            { to: '/student/drives', label: 'Campus Drives' },
             { to: '/student/tasks', label: 'My Tasks' },
             { to: '/mock-interview', label: 'Mock Interview' },
             { to: '/aptitude', label: 'Aptitude' },
@@ -337,13 +338,21 @@ export default function StudentDashboardPage() {
               {certificates.map((c) => (
                 <li
                   key={c.certificate_id}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800"
                 >
-                  <div>
-                    <p className="font-medium">{c.type}</p>
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{c.type.replace(/_/g, ' ')}</p>
                     <p className="text-xs text-slate-500">Hash: {c.verification_hash.slice(0, 14)}…</p>
                   </div>
-                  <Badge variant="success">Verified</Badge>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      to={`/verify/${c.verification_hash}`}
+                      className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                    >
+                      Verify
+                    </Link>
+                    <Badge variant="success">Verified</Badge>
+                  </div>
                 </li>
               ))}
             </ul>

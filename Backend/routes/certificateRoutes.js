@@ -13,6 +13,7 @@ const { protect } = require('../middleware/authMiddleware');
 const { validate } = require('../middleware/validate');
 const { moduleSchemas } = require('../validators/schemas');
 
+router.get('/verify/:hash', certificateController.verifyCertificate);
 router.get('/', protect, certificateController.listCertificates);
 router.post('/claim', protect, validate(moduleSchemas.certificateClaim), certificateController.claimCertificate);
 

@@ -11,6 +11,12 @@ export interface User {
   year?: number;
   cgpa?: number;
   placement_score?: number;
+  tenth_pct?: number | null;
+  twelfth_pct?: number | null;
+  active_backlogs?: number;
+  batch_year?: number;
+  profile_verified?: boolean;
+  verified_at?: string | null;
   specialization?: string;
   created_at?: string;
 }

@@ -141,7 +141,8 @@ module.exports = {
   */
   aiRewriteResume: async (req, res, next) => {
     try {
-      const { sectionType, rawText } = req.body;
+      const sectionType = req.body.sectionType || req.body.targetRole || 'Summary';
+      const rawText = req.body.rawText || req.body.resumeText || '';
       if (!rawText) {
         return res.status(400).json({ success: false, message: 'Raw text content is required.' });
       }
@@ -155,25 +156,23 @@ module.exports = {
 
   /*
   POST /api/resume/evaluate-json
-  Evaluates edited resume JSON from visual builder.
+  Evaluates edited resume JSON from visual builder (with optional Job Description match).
   */
   evaluateJsonResume: async (req, res, next) => {
     try {
-      const { resumeJson } = req.body;
-      if (!resumeJson) {
-        return res.status(400).json({ success: false, message: 'Resume JSON is required.' });
+      const resumeObj = req.body.resumeData || req.body.resumeJson;
+      const jobDescription = String(req.body.jobDescription || '').trim();
+      const targetRole = String(req.body.targetRole || '').trim();
+      if (!resumeObj) {
+        return res.status(400).json({ success: false, message: 'Resume data is required.' });
       }
 
-      // Convert JSON resume to a text representation for Gemini evaluation
-      const textRepresentation = `
-        Resume JSON Data:
-        ${JSON.stringify(resumeJson, null, 2)}
-      `;
+      const textRepresentation = `${targetRole ? `Target Role: ${targetRole}\n` : ''}${JSON.stringify(resumeObj, null, 2)}`;
+      const aiFeedback = await aiService.analyzeResumeATS(textRepresentation, jobDescription);
 
-      const aiFeedback = await aiService.analyzeResumeATS(textRepresentation);
-      
       return res.status(200).json({
         success: true,
+        ...aiFeedback,
         aiSuggestions: aiFeedback
       });
     } catch (error) {

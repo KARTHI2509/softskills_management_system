@@ -230,7 +230,10 @@ module.exports = {
   */
   getStudentProfile: async (studentId) => {
     const res = await db.query(
-      `SELECT u.name, u.email, u.phone, u.role, u.department, u.created_at, s.roll_no, s.year, s.cgpa, s.placement_score
+      `SELECT u.user_id, u.name, u.email, u.phone, u.role, u.department, u.created_at,
+              s.roll_no, s.year, s.cgpa, s.placement_score,
+              s.tenth_pct, s.twelfth_pct, s.active_backlogs, s.batch_year,
+              s.profile_verified, s.verified_at
        FROM users u
        LEFT JOIN students s ON u.user_id = s.student_id
        WHERE u.user_id = $1`,
@@ -240,15 +243,39 @@ module.exports = {
   },
 
   /*
-  Updates roll_no, year, and cgpa for a student.
+  Updates academic details for a student. Resets profile_verified if academic criteria change.
   */
-  updateStudentInfo: async (studentId, rollNo, year, cgpa) => {
+  updateStudentInfo: async (studentId, rollNo, year, cgpa, academics = {}) => {
+    const { tenth_pct, twelfth_pct, active_backlogs, batch_year } = academics;
+    const academicChanged =
+      cgpa !== undefined ||
+      tenth_pct !== undefined ||
+      twelfth_pct !== undefined ||
+      active_backlogs !== undefined;
     const res = await db.query(
-      `UPDATE students 
-       SET roll_no = $1, year = $2, cgpa = $3 
-       WHERE student_id = $4 
+      `UPDATE students
+       SET roll_no = COALESCE($1, roll_no),
+           year = COALESCE($2, year),
+           cgpa = COALESCE($3, cgpa),
+           tenth_pct = COALESCE($4, tenth_pct),
+           twelfth_pct = COALESCE($5, twelfth_pct),
+           active_backlogs = COALESCE($6, active_backlogs),
+           batch_year = COALESCE($7, batch_year),
+           profile_verified = CASE WHEN $8 THEN FALSE ELSE profile_verified END,
+           verified_at = CASE WHEN $8 THEN NULL ELSE verified_at END
+       WHERE student_id = $9
        RETURNING *`,
-      [rollNo, year, cgpa, studentId]
+      [
+        rollNo ?? null,
+        year ?? null,
+        cgpa ?? null,
+        tenth_pct ?? null,
+        twelfth_pct ?? null,
+        active_backlogs ?? null,
+        batch_year ?? null,
+        academicChanged,
+        studentId
+      ]
     );
     return res.rows[0];
   }

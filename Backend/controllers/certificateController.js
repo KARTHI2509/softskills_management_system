@@ -82,5 +82,38 @@ module.exports = {
     } catch (error) {
       return next(error);
     }
+  },
+
+  /*
+  GET /api/certificates/verify/:hash
+  Public read-only verification endpoint for issued certificates.
+  */
+  verifyCertificate: async (req, res, next) => {
+    try {
+      const hash = String(req.params.hash || '').trim().toUpperCase();
+      if (!hash || hash.length < 8) {
+        return res.status(400).json({ success: false, message: 'Invalid verification hash.' });
+      }
+      const result = await db.query(
+        `SELECT c.certificate_id, c.type, c.verification_hash, c.issued_at,
+                u.name AS student_name, u.department, s.roll_no, s.placement_score, s.profile_verified
+         FROM certificates c
+         JOIN users u ON u.user_id = c.student_id
+         LEFT JOIN students s ON s.student_id = c.student_id
+         WHERE UPPER(c.verification_hash) = $1
+         LIMIT 1`,
+        [hash]
+      );
+      if (result.rows.length === 0) {
+        return res.status(404).json({ success: false, verified: false, message: 'Certificate not found.' });
+      }
+      return res.status(200).json({
+        success: true,
+        verified: true,
+        certificate: result.rows[0]
+      });
+    } catch (error) {
+      return next(error);
+    }
   }
 };

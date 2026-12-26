@@ -201,27 +201,110 @@ Answer: ${JSON.stringify(clean)}`;
     };
   },
 
-  analyzeResumeATS: async (resumeRawText) => {
-    const prompt = `Analyze this resume for ATS readiness. Return ONLY JSON:
-{"atsScore":0-100,"extractedSkills":[string],"missingKeywords":[string],"suggestions":[string]}
-Resume: ${JSON.stringify((resumeRawText || '').slice(0, 8000))}`;
-    const ai = await callGeminiJson(prompt, atsSchema);
-    if (ai) return { success: true, source: 'gemini', model: GEMINI_MODEL, ...ai };
+  analyzeResumeATS: async (resumeRawText, jobDescription = '') => {
+    const jd = String(jobDescription || '').trim();
+    const prompt = `Analyze this resume for ATS readiness${jd ? ' against the target Job Description' : ''}. Return ONLY JSON:
+{"atsScore":0-100,"jdMatchScore":0-100,"extractedSkills":[string],"missingKeywords":[string],"suggestions":[string]}
+Resume: ${JSON.stringify((resumeRawText || '').slice(0, 8000))}${jd ? `\nJobDescription: ${JSON.stringify(jd.slice(0, 4000))}` : ''}`;
+    const ai = await callGeminiJson(prompt, atsSchema.extend({ jdMatchScore: z.number().min(0).max(100).optional() }));
+    if (ai) {
+      return {
+        success: true,
+        source: 'gemini',
+        model: GEMINI_MODEL,
+        ...ai,
+        jdMatchScore: jd ? (ai.jdMatchScore ?? ai.atsScore) : undefined
+      };
+    }
 
-    const text = resumeRawText || '';
-    const hasMetrics = /\d+%|\$\d+|\d+\+/.test(text);
-    const score = Math.min(92, 55 + (text.length > 300 ? 15 : 5) + (hasMetrics ? 12 : 0));
+    const text = (resumeRawText || '').toLowerCase();
+    const hasMetrics = /\d+%|\$\d+|\d+\+/.test(resumeRawText || '');
+    const stop = new Set(['with', 'that', 'this', 'from', 'have', 'will', 'your', 'about', 'into', 'more', 'experience', 'using', 'team', 'work', 'good', 'strong', 'skills', 'knowledge', 'years', 'role', 'must', 'preferred', 'ability']);
+    const jdWords = jd
+      ? Array.from(
+          new Set(
+            (jd.toLowerCase().match(/\b[a-z][a-z0-9+#.-]{2,}\b/g) || []).filter((w) => !stop.has(w))
+          )
+        ).slice(0, 20)
+      : [];
+    const matched = jdWords.filter((w) => text.includes(w));
+    const missing = jdWords.filter((w) => !text.includes(w)).slice(0, 8);
+    const jdMatchScore = jdWords.length > 0 ? Math.round((matched.length / jdWords.length) * 100) : undefined;
+    const baseScore = Math.min(92, 55 + ((resumeRawText || '').length > 300 ? 15 : 5) + (hasMetrics ? 12 : 0));
+    const atsScore = jdMatchScore !== undefined ? Math.round(baseScore * 0.5 + jdMatchScore * 0.5) : baseScore;
+
     return {
       success: true,
       source: 'fallback',
       model: GEMINI_MODEL,
-      atsScore: score,
-      extractedSkills: ['Communication', 'Problem Solving'],
-      missingKeywords: hasMetrics ? [] : ['Quantifiable impact metrics'],
+      atsScore,
+      jdMatchScore,
+      extractedSkills: matched.length > 0 ? matched.slice(0, 10) : ['Communication', 'Problem Solving'],
+      missingKeywords: missing.length > 0 ? missing : hasMetrics ? [] : ['Quantifiable impact metrics'],
       suggestions: [
-        'Use strong action verbs and include measurable outcomes (e.g., improved latency by 30%).',
-        'Align technical skills with the target job description.'
+        missing.length > 0
+          ? `Add missing Job Description keywords naturally: ${missing.slice(0, 5).join(', ')}.`
+          : 'Use strong action verbs and include measurable outcomes (e.g., improved latency by 30%).',
+        'Align technical skills and project bullet points with the target job description.'
       ]
+    };
+  },
+
+  evaluateInterviewFollowUp: async (question, responseText, history = [], targetRole = 'Software Engineer') => {
+    const clean = String(responseText || '').trim();
+    const localFillers = countFillerWords(clean);
+    const followUpSchema = interviewSchema.extend({
+      nextQuestion: z.string().min(5)
+    });
+    const recentContext = Array.isArray(history)
+      ? history
+          .slice(-4)
+          .map((h) => `Q: ${String(h?.question || '').slice(0, 200)} | A: ${String(h?.answer || '').slice(0, 300)}`)
+          .join('\n')
+      : '';
+    const prompt = `You are a campus placement interviewer for a "${targetRole}" role. Evaluate the student's latest answer and ask ONE realistic, deeper follow-up question. Return ONLY valid JSON:
+{"score":0-100,"clarityScore":0-100,"structureScore":0-100,"grammarScore":0-100,"pronunciationScore":0-100,"fillerWordCount":int,"fillerWordsFound":[string],"strengths":[string],"suggestions":[string],"nextQuestion":string}
+${recentContext ? `Prior turns:\n${recentContext}\n` : ''}Current Question: ${JSON.stringify(question)}
+Student Answer: ${JSON.stringify(clean)}`;
+
+    const ai = await callGeminiJson(prompt, followUpSchema);
+    if (ai) {
+      return { success: true, source: 'gemini', model: GEMINI_MODEL, ...ai };
+    }
+
+    const words = clean.split(/\s+/).filter(Boolean).length;
+    const hasStar = /(situation|task|action|result|implemented|built|achieved|improved)/i.test(clean);
+    const base = words < 12 ? 50 : words < 45 ? 74 : 86;
+    const score = Math.max(20, Math.min(100, base + (hasStar ? 6 : 0) - localFillers.count * 3));
+    const fallbackFollowUps = [
+      `Interesting point! What was the biggest technical or team challenge you faced there, and how did you measure success?`,
+      `If you had to solve that same problem again for a ${targetRole} team at 10x scale, what would you change?`,
+      `Can you walk through a specific decision or trade-off you made in that example?`
+    ];
+    const nextQuestion = fallbackFollowUps[(Array.isArray(history) ? history.length : 0) % fallbackFollowUps.length];
+
+    return {
+      success: true,
+      source: 'fallback',
+      model: GEMINI_MODEL,
+      score,
+      clarityScore: Math.max(40, score - localFillers.count * 4),
+      structureScore: hasStar ? 85 : 64,
+      grammarScore: words >= 15 ? 82 : 68,
+      pronunciationScore: 80,
+      fillerWordCount: localFillers.count,
+      fillerWordsFound: localFillers.found,
+      strengths: [
+        words < 12 ? 'Concise opening answer.' : 'Clear explanation of your experience.',
+        hasStar ? 'Strong action-oriented phrasing.' : 'Relevant points covered.'
+      ],
+      suggestions: [
+        words < 30 ? 'Add measurable outcomes or metrics to strengthen your answer.' : 'Keep pacing crisp and highlight your individual contribution.',
+        localFillers.count > 0
+          ? `Reduce filler words (${localFillers.found.join(', ')}) by pausing briefly.`
+          : 'Structure answers with Situation, Task, Action, and Result (STAR).'
+      ],
+      nextQuestion
     };
   },
 

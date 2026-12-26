@@ -19,7 +19,15 @@ export default function ResumeBuilderPage() {
   const [summary, setSummary] = useState('');
   const [skills, setSkills] = useState('TypeScript, React, Node.js, PostgreSQL');
   const [experience, setExperience] = useState('');
-  const [atsResult, setAtsResult] = useState<{ score?: number; tips?: string[] } | null>(null);
+  const [jobDescription, setJobDescription] = useState('');
+  const [atsResult, setAtsResult] = useState<{
+    score?: number;
+    jdMatchScore?: number;
+    source?: 'gemini' | 'fallback';
+    extractedSkills?: string[];
+    missingKeywords?: string[];
+    tips?: string[];
+  } | null>(null);
 
   const { data: historyData } = useQuery({
     queryKey: ['resume', 'history'],
@@ -45,15 +53,29 @@ export default function ResumeBuilderPage() {
 
   const evalMutation = useMutation({
     mutationFn: () =>
-      apiPost<{ success: boolean; atsScore?: number; score?: number; suggestions?: string[] }>(
-        '/resume/evaluate-json',
-        {
-          targetRole,
-          resumeData: { fullName, summary, skills: skills.split(',').map((s) => s.trim()), experience }
-        }
-      ),
+      apiPost<{
+        success: boolean;
+        atsScore?: number;
+        score?: number;
+        jdMatchScore?: number;
+        source?: 'gemini' | 'fallback';
+        extractedSkills?: string[];
+        missingKeywords?: string[];
+        suggestions?: string[];
+      }>('/resume/evaluate-json', {
+        targetRole,
+        jobDescription,
+        resumeData: { fullName, summary, skills: skills.split(',').map((s) => s.trim()), experience }
+      }),
     onSuccess: (res) => {
-      setAtsResult({ score: res.atsScore ?? res.score ?? 75, tips: res.suggestions });
+      setAtsResult({
+        score: res.atsScore ?? res.score ?? 75,
+        jdMatchScore: res.jdMatchScore,
+        source: res.source,
+        extractedSkills: res.extractedSkills,
+        missingKeywords: res.missingKeywords,
+        tips: res.suggestions
+      });
       toast.success('ATS evaluation complete!');
     },
     onError: (err) => toast.error(getApiErrorMessage(err))
@@ -123,6 +145,18 @@ export default function ResumeBuilderPage() {
               className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-950"
             />
           </div>
+          <div className="space-y-1.5">
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Target Job Description (Optional — for JD Match %)
+            </label>
+            <textarea
+              rows={3}
+              value={jobDescription}
+              onChange={(e) => setJobDescription(e.target.value)}
+              placeholder="Paste the job description here to check keyword match and missing skills..."
+              className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
+          </div>
           <div className="flex flex-wrap gap-3">
             <Button variant="secondary" loading={rewriteMutation.isPending} onClick={() => rewriteMutation.mutate()}>
               <Sparkles className="h-4 w-4" />
@@ -138,7 +172,41 @@ export default function ResumeBuilderPage() {
           <CardHeader title="ATS Evaluation" />
           {atsResult ? (
             <div className="space-y-3 text-sm">
-              <Badge variant="success">ATS Score: {atsResult.score}/100</Badge>
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="success">ATS Score: {atsResult.score}/100</Badge>
+                {typeof atsResult.jdMatchScore === 'number' && (
+                  <Badge variant="info">JD Match: {atsResult.jdMatchScore}%</Badge>
+                )}
+                {atsResult.source && (
+                  <Badge variant={atsResult.source === 'gemini' ? 'success' : 'warning'}>
+                    {atsResult.source === 'gemini' ? 'Gemini AI' : 'Offline Fallback'}
+                  </Badge>
+                )}
+              </div>
+              {atsResult.extractedSkills && atsResult.extractedSkills.length > 0 && (
+                <div>
+                  <p className="mb-1 text-xs font-semibold uppercase text-emerald-600 dark:text-emerald-400">
+                    Matched Skills
+                  </p>
+                  <div className="flex flex-wrap gap-1">
+                    {atsResult.extractedSkills.map((k) => (
+                      <Badge key={k} variant="success">{k}</Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {atsResult.missingKeywords && atsResult.missingKeywords.length > 0 && (
+                <div>
+                  <p className="mb-1 text-xs font-semibold uppercase text-amber-600 dark:text-amber-400">
+                    Missing Keywords
+                  </p>
+                  <div className="flex flex-wrap gap-1">
+                    {atsResult.missingKeywords.map((k) => (
+                      <Badge key={k} variant="warning">{k}</Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
               {atsResult.tips && atsResult.tips.length > 0 && (
                 <ul className="list-disc space-y-1 pl-5 text-slate-600 dark:text-slate-300">
                   {atsResult.tips.map((t) => (
@@ -149,7 +217,7 @@ export default function ResumeBuilderPage() {
             </div>
           ) : (
             <p className="text-sm text-slate-500">
-              Run &ldquo;Check ATS Score&rdquo; to evaluate keyword alignment for your target role.
+              Run &ldquo;Check ATS Score&rdquo; to evaluate keyword alignment for your target role or pasted JD.
             </p>
           )}
 

@@ -46,8 +46,13 @@ const authSchemas = {
     name: z.string().trim().min(2).max(100).optional(),
     phone: z.string().trim().max(50).optional(),
     department: z.string().trim().min(1).max(100).optional(),
+    roll_no: z.string().trim().max(50).optional(),
     cgpa: z.coerce.number().min(0).max(10).optional(),
     year: z.coerce.number().int().min(1).max(4).optional(),
+    tenth_pct: z.coerce.number().min(0).max(100).optional().nullable(),
+    twelfth_pct: z.coerce.number().min(0).max(100).optional().nullable(),
+    active_backlogs: z.coerce.number().int().min(0).max(50).optional(),
+    batch_year: z.coerce.number().int().min(2020).max(2035).optional(),
     specialization: z.string().trim().max(150).optional()
   }),
   sendOtp: z.object({
@@ -184,6 +189,20 @@ const moduleSchemas = {
     interviewId: uuidString.optional(),
     toneMetrics: z.record(z.string(), z.any()).optional()
   }),
+  mockFollowUp: z.object({
+    question: z.string().trim().min(1).max(2000).optional(),
+    responseText: z.string().trim().min(1, 'Response text is required').max(15000),
+    targetRole: z.string().trim().max(150).optional(),
+    history: z
+      .array(
+        z.object({
+          question: z.string().max(2000),
+          answer: z.string().max(15000)
+        })
+      )
+      .max(20)
+      .optional()
+  }),
   gdCreate: z.object({
     topic: z.string().trim().min(3).max(255)
   }),
@@ -199,12 +218,16 @@ const moduleSchemas = {
     argument: z.string().trim().min(1).max(15000).optional()
   }),
   resumeAiRewrite: z.object({
-    resumeText: z.string().trim().min(10, 'Resume text is required').max(30000),
+    resumeText: z.string().trim().min(5).max(30000).optional(),
+    rawText: z.string().trim().min(5).max(30000).optional(),
+    sectionType: z.string().trim().max(100).optional(),
     targetRole: z.string().trim().max(150).optional()
   }),
   resumeEvaluateJson: z.object({
-    resumeData: z.record(z.string(), z.any()),
-    targetRole: z.string().trim().max(150).optional()
+    resumeData: z.record(z.string(), z.any()).optional(),
+    resumeJson: z.record(z.string(), z.any()).optional(),
+    targetRole: z.string().trim().max(150).optional(),
+    jobDescription: z.string().max(10000).optional()
   }),
   aptitudeSubmit: z.object({
     category: z.string().trim().min(1).max(100).optional(),
@@ -237,11 +260,43 @@ const moduleSchemas = {
   })
 };
 
+const placementSchemas = {
+  createDrive: z.object({
+    company_name: z.string().trim().min(2).max(150),
+    role_title: z.string().trim().min(2).max(150),
+    ctc_lpa: z.coerce.number().min(0).max(500),
+    fixed_ctc: z.coerce.number().min(0).max(500).optional().nullable(),
+    location: z.string().trim().max(150).optional(),
+    description: z.string().max(5000).optional(),
+    min_cgpa: z.coerce.number().min(0).max(10).optional(),
+    max_backlogs: z.coerce.number().int().min(0).max(50).optional(),
+    eligible_departments: z.array(z.string().trim().min(1).max(50)).optional(),
+    batch_year: z.coerce.number().int().min(2020).max(2035).optional().nullable(),
+    min_readiness_score: z.coerce.number().int().min(0).max(100).optional(),
+    deadline: z.string().optional().nullable(),
+    rounds: z.array(z.string().trim().min(1).max(100)).optional()
+  }),
+  updateDriveStatus: z.object({
+    status: z.enum(['OPEN', 'CLOSED', 'COMPLETED'])
+  }),
+  updateApplication: z.object({
+    current_round: z.string().trim().min(1).max(100).optional(),
+    status: z.enum(['APPLIED', 'SHORTLISTED', 'OFFERED', 'REJECTED', 'WITHDRAWN']).optional(),
+    offered_ctc: z.coerce.number().min(0).max(500).optional().nullable(),
+    joining_date: z.string().optional().nullable(),
+    notes: z.string().max(2000).optional()
+  }),
+  verifyStudent: z.object({
+    verified: z.boolean()
+  })
+};
+
 module.exports = {
   authSchemas,
   adminSchemas,
   facultySchemas,
   studentSchemas,
   liveInterviewSchemas,
-  moduleSchemas
+  moduleSchemas,
+  placementSchemas
 };

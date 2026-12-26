@@ -338,8 +338,20 @@ module.exports = {
   */
   updateProfile: async (req, res, next) => {
     try {
-      const { name, email, department, phone, roll_no, year, cgpa } = req.body;
-      
+      const {
+        name,
+        email,
+        department,
+        phone,
+        roll_no,
+        year,
+        cgpa,
+        tenth_pct,
+        twelfth_pct,
+        active_backlogs,
+        batch_year
+      } = req.body;
+
       // If email is being changed, verify uniqueness
       if (email) {
         const existingUser = await User.findByEmail(email);
@@ -348,12 +360,23 @@ module.exports = {
         }
       }
 
-      // Update core user row (including email and phone!)
-      await User.updateProfile(req.user.user_id, name, email, department, phone);
-      
-      // If student, also update student-specific row
+      // Update core user row (preserving existing name/department if omitted)
+      await User.updateProfile(
+        req.user.user_id,
+        name ?? req.user.name,
+        email ?? null,
+        department ?? req.user.department,
+        phone ?? null
+      );
+
+      // If student, also update student-specific academic row
       if (req.user.role === 'STUDENT') {
-        await Student.updateStudentInfo(req.user.user_id, roll_no, year, cgpa);
+        await Student.updateStudentInfo(req.user.user_id, roll_no, year, cgpa, {
+          tenth_pct,
+          twelfth_pct,
+          active_backlogs,
+          batch_year
+        });
       }
 
       const fullProfile = await Student.getStudentProfile(req.user.user_id);

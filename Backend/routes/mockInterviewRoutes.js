@@ -33,6 +33,8 @@ Resolves audio/video metrics using AI model feedback.
 */
 router.post('/ai-evaluate', protect, validate(moduleSchemas.mockAiEvaluate), mockInterviewController.requestAIEvaluation);
 
+router.post('/follow-up', protect, validate(moduleSchemas.mockFollowUp), mockInterviewController.requestFollowUp);
+
 /*
 GET /api/mock-interview/history
 Fetches mock interview session evaluations.

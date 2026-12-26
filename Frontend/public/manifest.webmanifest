@@ -1,0 +1,17 @@
+{
+  "name": "SkillForge — Placement Readiness Platform",
+  "short_name": "SkillForge",
+  "description": "Smart Soft Skills, AI Mock Interviews, Campus Drives, and Placement Readiness Platform.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

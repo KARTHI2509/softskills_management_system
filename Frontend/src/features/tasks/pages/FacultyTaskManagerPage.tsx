@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiDelete, apiGet, apiPost, getApiErrorMessage } from '../../../shared/api/client';
+import { apiDelete, apiGet, apiPost, apiPut, getApiErrorMessage } from '../../../shared/api/client';
 import { Card, CardHeader } from '../../../shared/components/Card';
 import { Input } from '../../../shared/components/Input';
 import { Button } from '../../../shared/components/Button';
@@ -17,28 +17,31 @@ interface FacultyTask {
   due_date: string | null;
 }
 
+interface SubmissionRow {
+  assignment_id: string;
+  student_id: string;
+  student_name?: string;
+  name?: string;
+  roll_no?: string;
+  status: string;
+  submission_text?: string | null;
+  submission_url?: string | null;
+  score?: number | null;
+  feedback?: string | null;
+}
+
 export default function FacultyTaskManagerPage() {
   const toast = useToast();
   const qc = useQueryClient();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [taskType, setTaskType] = useState('MOCK_INTERVIEW');
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [grades, setGrades] = useState<Record<string, { score: string; feedback: string }>>({});
 
   const { data, isLoading } = useQuery({
     queryKey: ['faculty', 'tasks'],
     queryFn: () => apiGet<{ success: boolean; tasks: FacultyTask[] }>('/faculty/tasks')
-  });
-
-  const createMutation = useMutation({
-    mutationFn: () =>
-      apiPost('/faculty/tasks', { title, description, task_type: taskType }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['faculty', 'tasks'] });
-      setTitle('');
-      setDescription('');
-      toast.success('Task created.');
-    },
-    onError: (err) => toast.error(getApiErrorMessage(err))
   });
 
   const { data: myStudentsData } = useQuery({
@@ -47,6 +50,26 @@ export default function FacultyTaskManagerPage() {
       apiGet<{ success: boolean; students: { user_id: string; name: string }[] }>(
         '/faculty/my-students'
       )
+  });
+
+  const { data: subsData, isLoading: loadingSubs } = useQuery({
+    queryKey: ['faculty', 'task-submissions', selectedTaskId],
+    queryFn: () =>
+      apiGet<{ success: boolean; submissions: SubmissionRow[] }>(
+        `/faculty/tasks/${selectedTaskId}/submissions`
+      ),
+    enabled: Boolean(selectedTaskId)
+  });
+
+  const createMutation = useMutation({
+    mutationFn: () => apiPost('/faculty/tasks', { title, description, task_type: taskType }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['faculty', 'tasks'] });
+      setTitle('');
+      setDescription('');
+      toast.success('Task created.');
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err))
   });
 
   const assignBatchMutation = useMutation({
@@ -64,10 +87,30 @@ export default function FacultyTaskManagerPage() {
     onError: (err) => toast.error(getApiErrorMessage(err))
   });
 
+  const gradeMutation = useMutation({
+    mutationFn: ({
+      taskId,
+      studentId,
+      score,
+      feedback
+    }: {
+      taskId: string;
+      studentId: string;
+      score: number;
+      feedback: string;
+    }) => apiPut(`/faculty/tasks/${taskId}/evaluate/${studentId}`, { score, feedback }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['faculty'] });
+      toast.success('Submission graded!');
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err))
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiDelete(`/faculty/tasks/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['faculty', 'tasks'] });
+      if (selectedTaskId) setSelectedTaskId(null);
       toast.success('Task deleted.');
     },
     onError: (err) => toast.error(getApiErrorMessage(err))
@@ -75,6 +118,7 @@ export default function FacultyTaskManagerPage() {
 
   if (isLoading) return <PageSkeleton />;
   const tasks = data?.tasks ?? [];
+  const submissions = subsData?.submissions ?? [];
   const batchCount = myStudentsData?.students?.length ?? 0;
 
   return (
@@ -134,31 +178,136 @@ export default function FacultyTaskManagerPage() {
             {tasks.map((t) => (
               <li
                 key={t.task_id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800"
+                className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800"
               >
-                <div>
-                  <p className="font-medium">{t.title}</p>
-                  <p className="text-xs text-slate-500">{t.description}</p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium">{t.title}</p>
+                    <p className="text-xs text-slate-500">{t.description}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="info">{t.task_type}</Badge>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        setSelectedTaskId((cur) => (cur === t.task_id ? null : t.task_id))
+                      }
+                    >
+                      {selectedTaskId === t.task_id ? 'Hide Submissions' : 'Grade Submissions'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={batchCount === 0}
+                      loading={assignBatchMutation.isPending}
+                      onClick={() => assignBatchMutation.mutate(t.task_id)}
+                    >
+                      Assign to Batch ({batchCount})
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => deleteMutation.mutate(t.task_id)}
+                    >
+                      Delete
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="info">{t.task_type}</Badge>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={batchCount === 0}
-                    loading={assignBatchMutation.isPending}
-                    onClick={() => assignBatchMutation.mutate(t.task_id)}
-                  >
-                    Assign to Batch ({batchCount})
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => deleteMutation.mutate(t.task_id)}
-                  >
-                    Delete
-                  </Button>
-                </div>
+
+                {selectedTaskId === t.task_id && (
+                  <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
+                    {loadingSubs ? (
+                      <p className="text-xs text-slate-500">Loading submissions...</p>
+                    ) : submissions.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        No students assigned to this task yet.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {submissions.map((sub) => {
+                          const draft = grades[sub.student_id] ?? {
+                            score: sub.score != null ? String(sub.score) : '80',
+                            feedback: sub.feedback || ''
+                          };
+                          return (
+                            <div
+                              key={sub.assignment_id || sub.student_id}
+                              className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-950"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-medium">
+                                  {sub.student_name || sub.name || 'Student'}{' '}
+                                  {sub.roll_no ? `(${sub.roll_no})` : ''}
+                                </span>
+                                <Badge variant={sub.status === 'EVALUATED' ? 'success' : 'warning'}>
+                                  {sub.status}
+                                </Badge>
+                              </div>
+                              {sub.submission_text && (
+                                <p className="mt-2 whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-300">
+                                  {sub.submission_text}
+                                </p>
+                              )}
+                              {sub.submission_url && (
+                                <a
+                                  href={sub.submission_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="mt-1 inline-block text-xs text-indigo-600 hover:underline dark:text-indigo-400"
+                                >
+                                  View Submission Link
+                                </a>
+                              )}
+                              <div className="mt-3 flex flex-wrap items-center gap-2">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  aria-label="Score"
+                                  value={draft.score}
+                                  onChange={(e) =>
+                                    setGrades((prev) => ({
+                                      ...prev,
+                                      [sub.student_id]: { ...draft, score: e.target.value }
+                                    }))
+                                  }
+                                  className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="Feedback..."
+                                  value={draft.feedback}
+                                  onChange={(e) =>
+                                    setGrades((prev) => ({
+                                      ...prev,
+                                      [sub.student_id]: { ...draft, feedback: e.target.value }
+                                    }))
+                                  }
+                                  className="min-w-48 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                />
+                                <Button
+                                  size="sm"
+                                  loading={gradeMutation.isPending}
+                                  onClick={() =>
+                                    gradeMutation.mutate({
+                                      taskId: t.task_id,
+                                      studentId: sub.student_id,
+                                      score: Math.min(100, Math.max(0, Number(draft.score) || 0)),
+                                      feedback: draft.feedback
+                                    })
+                                  }
+                                >
+                                  Save Grade
+                                </Button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </li>
             ))}
           </ul>

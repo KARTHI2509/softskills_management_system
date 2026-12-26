@@ -13,23 +13,27 @@ const placementController = require('../controllers/placementController');
 const { protect } = require('../middleware/authMiddleware');
 const { authorize } = require('../middleware/roleMiddleware');
 
-/*
-GET /api/placement/eligible
-Retrieves shortlist files.
-Only PLACEMENT_OFFICER or ADMIN roles allowed.
-*/
+const { validate } = require('../middleware/validate');
+const { placementSchemas } = require('../validators/schemas');
+
+// Analytics & Eligible Shortlist
 router.get('/eligible', protect, authorize('PLACEMENT_OFFICER', 'ADMIN'), placementController.getEligibleStudents);
-
-/*
-GET /api/placement/department-comparison
-Aggregates averages per department.
-*/
 router.get('/department-comparison', protect, authorize('PLACEMENT_OFFICER', 'ADMIN'), placementController.getDepartmentComparison);
-
-/*
-GET /api/placement/analytics
-Returns summary corporate alignment details.
-*/
 router.get('/analytics', protect, authorize('PLACEMENT_OFFICER', 'ADMIN'), placementController.getAnalytics);
+router.get('/nirf-report', protect, authorize('PLACEMENT_OFFICER', 'ADMIN'), placementController.getNirfReport);
+
+// Student Profile Verification
+router.get('/students', protect, authorize('PLACEMENT_OFFICER', 'ADMIN'), placementController.listStudentsForVerification);
+router.put('/students/:studentId/verify', protect, authorize('PLACEMENT_OFFICER', 'ADMIN'), validate(placementSchemas.verifyStudent), placementController.verifyStudentProfile);
+
+// Campus Placement Drives & Applications
+router.get('/drives', protect, placementController.listDrives);
+router.post('/drives', protect, authorize('PLACEMENT_OFFICER', 'ADMIN'), validate(placementSchemas.createDrive), placementController.createDrive);
+router.put('/drives/:driveId/status', protect, authorize('PLACEMENT_OFFICER', 'ADMIN'), validate(placementSchemas.updateDriveStatus), placementController.updateDriveStatus);
+router.post('/drives/:driveId/apply', protect, authorize('STUDENT'), placementController.applyToDrive);
+router.get('/drives/:driveId/applications', protect, authorize('PLACEMENT_OFFICER', 'ADMIN'), placementController.getDriveApplications);
+router.get('/drives/:driveId/export-csv', protect, authorize('PLACEMENT_OFFICER', 'ADMIN'), placementController.exportDriveCsv);
+router.get('/my-applications', protect, authorize('STUDENT'), placementController.getMyApplications);
+router.put('/applications/:applicationId', protect, authorize('PLACEMENT_OFFICER', 'ADMIN'), validate(placementSchemas.updateApplication), placementController.updateApplication);
 
 module.exports = router;

@@ -74,7 +74,7 @@ test.describe('Full-Stack Platform E2E', () => {
     await page
       .locator('textarea')
       .fill('In my internship I built a PostgreSQL API that reduced latency by 30 percent.');
-    await page.getByRole('button', { name: /analyze with gemini ai/i }).click();
+    await page.getByRole('button', { name: /analyze & ask follow-up/i }).click();
     await expect(page.getByText(/overall:/i)).toBeVisible({ timeout: 20_000 });
 
     // Resume Builder & PDF export
@@ -113,9 +113,16 @@ test.describe('Full-Stack Platform E2E', () => {
 
     await loginViaUI(page, 'placement@test.local', '/placement/dashboard');
     await expect(page.getByRole('heading', { name: 'Eligible Candidates' })).toBeVisible();
+    await page.getByRole('button', { name: 'Campus Drives' }).click();
+    await expect(page.getByText(/publish campus placement drive/i)).toBeVisible();
+    await page.getByRole('button', { name: 'Verification' }).click();
+    await expect(page.getByText(/student academic profile verification/i)).toBeVisible();
+    await page.getByRole('button', { name: 'NAAC / NIRF' }).click();
+    await expect(page.getByText(/naac \/ nirf placement summary/i)).toBeVisible();
     await logoutViaUI(page);
 
     await loginViaUI(page, 'admin@test.local', '/admin/dashboard');
+    await expect(page.getByText(/system & integration status/i)).toBeVisible();
     await expect(page.getByText(/user management/i)).toBeVisible();
 
     const studentSelect = page
@@ -127,6 +134,38 @@ test.describe('Full-Stack Platform E2E', () => {
     // Restore back to STUDENT
     await studentSelect.selectOption('STUDENT');
     await page.waitForTimeout(500);
+
+    await logoutViaUI(page);
+    assertClean();
+  });
+
+  test('Student Campus Drives, Mock Interview Follow-Up, JD Resume ATS, and PWA manifest', async ({
+    page
+  }) => {
+    const assertClean = attachErrorGuards(page);
+    const manifestRes = await page.request.get('/manifest.webmanifest');
+    expect(manifestRes.status()).toBe(200);
+    const swRes = await page.request.get('/sw.js');
+    expect(swRes.status()).toBe(200);
+
+    await loginViaUI(page, 'student@test.local', '/student/dashboard');
+    await page.goto('/student/drives');
+    await expect(page.getByRole('heading', { name: /campus placement drives/i })).toBeVisible();
+
+    await page.goto('/mock-interview');
+    await page
+      .getByPlaceholder(/type or click voice input/i)
+      .fill('I built a Node.js and PostgreSQL API that reduced latency by 35 percent.');
+    await page.getByRole('button', { name: /analyze & ask follow-up/i }).click();
+    await expect(page.getByText(/overall:/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Follow-Up Question', { exact: true })).toBeVisible();
+
+    await page.goto('/resume-builder');
+    await page
+      .getByPlaceholder(/paste the job description/i)
+      .fill('Looking for React, TypeScript, Node.js, Docker, and Kubernetes engineer.');
+    await page.getByRole('button', { name: /check ats score/i }).click();
+    await expect(page.getByText(/jd match:/i)).toBeVisible({ timeout: 15_000 });
 
     await logoutViaUI(page);
     assertClean();

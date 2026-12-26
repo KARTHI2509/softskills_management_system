@@ -42,6 +42,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { to: '/student/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['STUDENT'] },
+  { to: '/student/drives', label: 'Campus Drives', icon: Briefcase, roles: ['STUDENT'] },
   { to: '/student/tasks', label: 'My Tasks', icon: ClipboardCheck, roles: ['STUDENT'] },
   { to: '/communication', label: 'Communication', icon: Mic, roles: ['STUDENT'] },
   { to: '/mock-interview', label: 'Mock Interview', icon: Video, roles: ['STUDENT'] },

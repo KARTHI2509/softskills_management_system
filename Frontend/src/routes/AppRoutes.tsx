@@ -11,6 +11,7 @@ const Landing = lazy(() => import('../features/public/pages/LandingPage'));
 const About = lazy(() => import('../features/public/pages/AboutPage'));
 const Contact = lazy(() => import('../features/public/pages/ContactPage'));
 const NotFound = lazy(() => import('../features/public/pages/NotFoundPage'));
+const VerifyCertificate = lazy(() => import('../features/public/pages/VerifyCertificatePage'));
 
 // Auth Pages
 const Login = lazy(() => import('../features/auth/pages/LoginPage'));
@@ -20,6 +21,7 @@ const ResetPassword = lazy(() => import('../features/auth/pages/ResetPasswordPag
 
 // Student Pages
 const StudentDashboard = lazy(() => import('../features/student/pages/StudentDashboardPage'));
+const StudentDrives = lazy(() => import('../features/placement/pages/StudentDrivesPage'));
 const StudentTaskBoard = lazy(() => import('../features/tasks/pages/StudentTaskBoardPage'));
 const CommunicationModule = lazy(() => import('../features/communication/pages/CommunicationPage'));
 const MockInterview = lazy(() => import('../features/mock-interview/pages/MockInterviewPage'));
@@ -63,6 +65,7 @@ export default function AppRoutes() {
           <Route path="/" element={<Landing />} />
           <Route path="/about" element={<About />} />
           <Route path="/contact" element={<Contact />} />
+          <Route path="/verify/:hash" element={<VerifyCertificate />} />
         </Route>
 
         <Route element={<AuthLayout />}>
@@ -143,6 +146,14 @@ export default function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={['STUDENT']}>
                 <StudentTaskBoard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/student/drives"
+            element={
+              <ProtectedRoute allowedRoles={['STUDENT']}>
+                <StudentDrives />
               </ProtectedRoute>
             }
           />

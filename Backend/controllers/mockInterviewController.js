@@ -114,5 +114,35 @@ module.exports = {
     } catch (error) {
       return next(error);
     }
+  },
+
+  /*
+  POST /api/mock-interview/follow-up
+  Evaluates the current turn and returns a tailored follow-up interview question.
+  */
+  requestFollowUp: async (req, res, next) => {
+    try {
+      const { question, responseText, targetRole, history } = req.body;
+      const result = await aiService.evaluateInterviewFollowUp(
+        question || 'Tell me about yourself.',
+        responseText,
+        Array.isArray(history) ? history : [],
+        targetRole || 'Software Engineer'
+      );
+      if (req.user?.role === 'STUDENT' && result?.score !== undefined) {
+        const created = await MockInterview.createInterview(req.user.user_id, '');
+        if (created?.interview_id) {
+          await MockInterview.submitEvaluation(
+            created.interview_id,
+            result.score,
+            'AI Conversational Mock Interview',
+            result
+          );
+        }
+      }
+      return res.status(200).json(result);
+    } catch (error) {
+      return next(error);
+    }
   }
 };
