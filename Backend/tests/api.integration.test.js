@@ -346,4 +346,30 @@ describe('API Security, RBAC, Auth & Core Modules Integration', () => {
     const badCert = await request(app).get('/api/certificates/verify/NOTREALHASH1234');
     expect(badCert.status).toBe(404);
   });
+
+  it('evaluates spoken sentence accuracy word-by-word in communication practice', async () => {
+    const exactRes = await request(app)
+      .post('/api/communication/submit')
+      .set('Authorization', `Bearer ${student.token}`)
+      .send({
+        targetSentence: 'Good morning everyone, thank you for this opportunity.',
+        answerText: 'good morning everyone thank you for this opportunity'
+      });
+    expect(exactRes.status).toBe(200);
+    expect(exactRes.body.accuracy).toBe(100);
+    expect(exactRes.body.isCorrect).toBe(true);
+    expect(exactRes.body.missedWords).toEqual([]);
+
+    const missRes = await request(app)
+      .post('/api/communication/submit')
+      .set('Authorization', `Bearer ${student.token}`)
+      .send({
+        targetSentence: 'Effective communication and active listening help teams resolve conflicts smoothly.',
+        answerText: 'Effective communication help teams'
+      });
+    expect(missRes.status).toBe(200);
+    expect(missRes.body.isCorrect).toBe(false);
+    expect(missRes.body.missedWords.length).toBeGreaterThan(0);
+    expect(missRes.body.accuracy).toBeLessThan(85);
+  });
 });

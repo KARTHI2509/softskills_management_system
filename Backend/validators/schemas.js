@@ -179,6 +179,7 @@ const moduleSchemas = {
   communicationSubmit: z.object({
     exerciseId: z.string().optional(),
     prompt: z.string().trim().max(2000).optional(),
+    targetSentence: z.string().trim().max(2000).optional(),
     answerText: z.string().trim().max(15000).optional(),
     responseText: z.string().trim().max(15000).optional()
   }),

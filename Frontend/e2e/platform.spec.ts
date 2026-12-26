@@ -167,6 +167,15 @@ test.describe('Full-Stack Platform E2E', () => {
     await page.getByRole('button', { name: /check ats score/i }).click();
     await expect(page.getByText(/jd match:/i)).toBeVisible({ timeout: 15_000 });
 
+    await page.goto('/communication');
+    await expect(page.getByRole('button', { name: /start mic/i })).toBeVisible();
+    await page
+      .getByPlaceholder(/click "start mic" and read/i)
+      .fill('Good morning everyone, thank you for giving me this opportunity to introduce myself.');
+    await page.getByRole('button', { name: /check my speech/i }).click();
+    await expect(page.getByText(/accuracy: 100%/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Correct', { exact: true })).toBeVisible();
+
     await logoutViaUI(page);
     assertClean();
   });

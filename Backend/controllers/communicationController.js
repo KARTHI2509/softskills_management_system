@@ -44,19 +44,38 @@ module.exports = {
   submitExercise: async (req, res, next) => {
     try {
       const exerciseId = req.body.exerciseId || 'comm-1';
+      const targetSentence = (req.body.targetSentence || '').trim();
       const answerText = (req.body.answerText || req.body.responseText || '').trim();
       if (!answerText) {
         return res.status(400).json({ success: false, message: 'answerText is required.' });
       }
 
+      if (targetSentence) {
+        const speechEval = await aiService.evaluateSpokenSentence(targetSentence, answerText);
+        let record = null;
+        if (exerciseId && exerciseId.length === 36) {
+          record = await Answer.submitAnswer(
+            req.user.user_id,
+            exerciseId,
+            answerText,
+            speechEval.score,
+            speechEval.feedback
+          );
+        }
+        return res.status(200).json({
+          ...speechEval,
+          record
+        });
+      }
+
       // Query database to retrieve the question text or fallback
-      let questionText = 'Communication practice question response.';
+      let questionText = (req.body.prompt || '').trim() || 'Communication practice question response.';
       if (exerciseId && exerciseId.length === 36) { // Check if UUID
         const qRes = await db.query('SELECT question_text FROM questions WHERE question_id = $1', [exerciseId]);
         if (qRes.rows[0]) {
           questionText = qRes.rows[0].question_text;
         }
-      } else {
+      } else if (!req.body.prompt) {
         if (exerciseId === 'comm-1') {
           questionText = 'Describe a time when you successfully resolved a conflict in a project group.';
         } else if (exerciseId === 'comm-2') {
@@ -83,6 +102,7 @@ module.exports = {
         success: true,
         score: evalResult.score,
         feedback: evalResult.feedback,
+        source: evalResult.source,
         record
       });
     } catch (error) {

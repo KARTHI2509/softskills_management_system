@@ -372,5 +372,119 @@ Code: ${JSON.stringify((code || '').slice(0, 6000))}`;
         ? 'Solution structure looks valid. Verify edge cases (empty input, duplicates).'
         : 'Missing return statement or core logic.'
     };
+  },
+
+  evaluateSpokenSentence: async (targetSentence, spokenText) => {
+    const cleanWord = (w) => w.toLowerCase().replace(/[^a-z0-9']/g, '').trim();
+    const tokenize = (s) =>
+      String(s || '')
+        .split(/\s+/)
+        .map((raw) => ({ raw, norm: cleanWord(raw) }))
+        .filter((t) => t.norm.length > 0);
+
+    const targetTokens = tokenize(targetSentence);
+    const spokenTokens = tokenize(spokenText);
+
+    if (targetTokens.length === 0) {
+      return {
+        success: true,
+        source: 'local',
+        model: GEMINI_MODEL,
+        score: 0,
+        accuracy: 0,
+        isCorrect: false,
+        wordComparison: [],
+        matchedWords: [],
+        missedWords: [],
+        extraWords: spokenTokens.map((t) => t.raw),
+        feedback: 'Please enter or select a target sentence first.'
+      };
+    }
+
+    // Order-aware Longest Common Subsequence (LCS) alignment
+    const m = targetTokens.length;
+    const n = spokenTokens.length;
+    const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+    for (let i = m - 1; i >= 0; i--) {
+      for (let j = n - 1; j >= 0; j--) {
+        if (targetTokens[i].norm === spokenTokens[j].norm) {
+          dp[i][j] = 1 + dp[i + 1][j + 1];
+        } else {
+          dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+        }
+      }
+    }
+
+    const matchedTargetIdx = new Set();
+    const matchedSpokenIdx = new Set();
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      if (targetTokens[i].norm === spokenTokens[j].norm) {
+        matchedTargetIdx.add(i);
+        matchedSpokenIdx.add(j);
+        i++;
+        j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        i++;
+      } else {
+        j++;
+      }
+    }
+
+    const wordComparison = targetTokens.map((t, idx) => ({
+      word: t.raw.replace(/^[^\w']+|[^\w']+$/g, '') || t.raw,
+      status: matchedTargetIdx.has(idx) ? 'matched' : 'missed'
+    }));
+    const matchedWords = wordComparison.filter((w) => w.status === 'matched').map((w) => w.word);
+    const missedWords = wordComparison.filter((w) => w.status === 'missed').map((w) => w.word);
+    const extraWords = spokenTokens
+      .filter((_, idx) => !matchedSpokenIdx.has(idx))
+      .map((t) => t.raw);
+
+    const accuracy = Math.round((matchedWords.length / m) * 100);
+    const extraPenaltyAllowance = Math.max(1, Math.floor(m * 0.25));
+    const isCorrect = accuracy >= 85 && extraWords.length <= extraPenaltyAllowance;
+
+    let feedback;
+    if (accuracy === 100 && extraWords.length === 0) {
+      feedback = 'Perfect match! You spoke every word clearly and accurately.';
+    } else if (isCorrect) {
+      feedback = `Good job (${accuracy}% match).${
+        missedWords.length ? ` Watch these words: ${missedWords.join(', ')}.` : ''
+      }${extraWords.length ? ` Minor extra words heard: ${extraWords.join(', ')}.` : ''}`;
+    } else {
+      feedback = `Needs practice (${accuracy}% match).${
+        missedWords.length ? ` Missing/mispronounced: ${missedWords.join(', ')}.` : ''
+      }${extraWords.length ? ` Extra words heard: ${extraWords.join(', ')}.` : ''}`;
+    }
+
+    let source = 'local';
+    if (isGeminiConfigured()) {
+      const tipPrompt = `Give ONE short encouraging coaching sentence (max 25 words) for a student practicing English reading aloud.
+Target: ${JSON.stringify(targetSentence)}
+Spoken: ${JSON.stringify(spokenText)}
+Accuracy: ${accuracy}% | Missed: ${JSON.stringify(missedWords)} | Extra: ${JSON.stringify(extraWords)}
+Return ONLY JSON: {"score":${accuracy},"feedback":string}`;
+      const ai = await callGeminiJson(tipPrompt, subjectiveSchema);
+      if (ai?.feedback) {
+        feedback = ai.feedback;
+        source = 'gemini';
+      }
+    }
+
+    return {
+      success: true,
+      source,
+      model: GEMINI_MODEL,
+      score: accuracy,
+      accuracy,
+      isCorrect,
+      wordComparison,
+      matchedWords,
+      missedWords,
+      extraWords,
+      feedback
+    };
   }
 };
