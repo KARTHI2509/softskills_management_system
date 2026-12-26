@@ -21,9 +21,10 @@ const storage = multer.diskStorage({
 const RESUME_MIMES = new Set([
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/msword'
+  'application/msword',
+  'text/plain'
 ]);
-const RESUME_EXTS = new Set(['.pdf', '.docx', '.doc']);
+const RESUME_EXTS = new Set(['.pdf', '.docx', '.doc', '.txt']);
 
 const MEDIA_MIMES = new Set(['video/webm', 'video/mp4', 'audio/webm', 'audio/ogg', 'audio/mpeg']);
 const MEDIA_EXTS = new Set(['.webm', '.mp4', '.ogg', '.mp3']);
@@ -36,7 +37,7 @@ const resumeUpload = multer({
     if (RESUME_MIMES.has(file.mimetype) && RESUME_EXTS.has(ext)) {
       return cb(null, true);
     }
-    return cb(new Error('Only PDF or DOCX resume files up to 5 MB are allowed'));
+    return cb(new Error('Only PDF, DOCX, DOC, or TXT resume files up to 5 MB are allowed'));
   }
 });
 

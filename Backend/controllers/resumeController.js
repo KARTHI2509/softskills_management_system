@@ -46,76 +46,79 @@ module.exports = {
   Uploads file to Cloudinary and triggers ATS evaluation.
   */
   uploadResume: async (req, res, next) => {
+    const filePath = req.file?.path;
     try {
-      if (!req.file) {
+      if (!req.file || !filePath) {
         return res.status(400).json({ success: false, message: 'No resume document supplied' });
       }
 
-      const filePath = req.file.path;
-      
-      // Upload to Cloudinary wrapper
-      const cloudRes = await storageService.uploadFile(filePath, 'resumes');
+      const targetRole = String(req.body?.targetRole || '').trim().slice(0, 150);
+      const jobDescription = String(req.body?.jobDescription || '').trim().slice(0, 10000);
 
-      // AI parser analysis - extract real text
+      // Extract real text from uploaded PDF / DOCX / TXT
       let parsedText = '';
       try {
         const extracted = await extractTextFromFile(filePath);
         parsedText = typeof extracted === 'string' ? extracted : String(extracted?.text || '');
-        if (!parsedText || parsedText.trim().length < 15) {
-          throw new Error('Insufficient text extracted from document (likely scanned image or empty).');
-        }
       } catch (parseErr) {
         console.error('Failed to parse uploaded document text:', parseErr);
-        const db = require('../config/db');
-        const userRes = await db.query(
-          `SELECT u.name, u.email, u.phone, u.department, s.cgpa 
-           FROM users u
-           LEFT JOIN students s ON u.user_id = s.student_id
-           WHERE u.user_id = $1`,
-          [req.user.user_id]
-        );
-        const user = userRes.rows[0] || {};
-        parsedText = `
-          Name: ${user.name || 'Student Candidate'}
-          Email: ${user.email || 'student@college.edu'}
-          Phone: ${user.phone || '+91 98765 43210'}
-          Department: ${user.department || 'CSE'}
-          Education: B.Tech in ${user.department || 'Computer Engineering'}, CGPA: ${user.cgpa || '8.5'}
-          Skills: Problem Solving, Communication, Teamwork
-        `;
+        return res.status(400).json({
+          success: false,
+          message: 'Could not read this resume file. Please upload a valid text-based PDF, DOCX, or TXT file.'
+        });
       }
 
-      // Cleanup local uploaded temp file
-      try {
-        if (fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
-        }
-      } catch (unlinkErr) {
-        console.error('Failed to clean up temp file:', unlinkErr);
+      parsedText = parsedText.replace(/\s+/g, ' ').trim();
+      if (parsedText.length < 20) {
+        return res.status(400).json({
+          success: false,
+          message:
+            'Insufficient text extracted from document (scanned image PDFs are not supported). Please upload a text-based PDF, DOCX, or TXT resume.'
+        });
       }
 
-      const aiFeedback = /** @type {any} */ (await aiService.analyzeResumeATS(parsedText));
+      // Upload to Cloudinary only if configured; otherwise store clean local identifier
+      const hasCloudinary =
+        Boolean(process.env.CLOUDINARY_CLOUD_NAME) &&
+        !String(process.env.CLOUDINARY_CLOUD_NAME).includes('placeholder');
+      let fileUrl = `local://${path.basename(req.file.originalname)}`;
+      if (hasCloudinary) {
+        const cloudRes = await storageService.uploadFile(filePath, 'resumes');
+        fileUrl = cloudRes.url;
+      }
 
-      // Append file metadata for UI history rendering
+      const textInput = `${targetRole ? `Target Role: ${targetRole}\n` : ''}${parsedText}`;
+      const aiFeedback = /** @type {any} */ (await aiService.analyzeResumeATS(textInput, jobDescription));
+
       aiFeedback.originalName = req.file.originalname;
       aiFeedback.fileSize = req.file.size;
+      aiFeedback.targetRole = targetRole || undefined;
       aiFeedback.uploadDate = new Date().toISOString();
 
-      // Save database log
       const record = await Resume.saveResume(
-        req.user.user_id, 
-        cloudRes.url, 
-        aiFeedback.atsScore, 
+        req.user.user_id,
+        fileUrl,
+        aiFeedback.atsScore,
         aiFeedback
       );
 
       return res.status(201).json({
         success: true,
-        message: 'Resume processed successfully',
+        message: 'Resume analyzed successfully',
+        ...aiFeedback,
+        textPreview: parsedText.slice(0, 400),
         resume: record
       });
     } catch (error) {
       return next(error);
+    } finally {
+      if (filePath && fs.existsSync(filePath)) {
+        try {
+          fs.unlinkSync(filePath);
+        } catch (unlinkErr) {
+          console.error('Failed to clean up temp file:', unlinkErr);
+        }
+      }
     }
   },
 
@@ -128,7 +131,8 @@ module.exports = {
       const list = await Resume.findByStudentId(req.user.user_id);
       return res.status(200).json({
         success: true,
-        history: list
+        history: list,
+        resumes: list
       });
     } catch (error) {
       return next(error);

@@ -79,6 +79,7 @@ test.describe('Full-Stack Platform E2E', () => {
 
     // Resume Builder & PDF export
     await page.goto('/resume-builder');
+    await page.getByRole('button', { name: 'Build Resume' }).click();
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: /export pdf/i }).click();
     const download = await downloadPromise;
@@ -164,8 +165,22 @@ test.describe('Full-Stack Platform E2E', () => {
     await page
       .getByPlaceholder(/paste the job description/i)
       .fill('Looking for React, TypeScript, Node.js, Docker, and Kubernetes engineer.');
-    await page.getByRole('button', { name: /check ats score/i }).click();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'sample_resume.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(
+        'Test Student\nSoftware Engineer\nSkills: React, TypeScript, Node.js, PostgreSQL, Docker\nBuilt scalable APIs reducing latency by 35 percent.'
+      )
+    });
+    await page.getByRole('button', { name: /upload & check ats score/i }).click();
     await expect(page.getByText(/jd match:/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/extracted text preview/i)).toBeVisible();
+
+    await page.goto('/aptitude');
+    await page.locator('input[type="radio"]').first().check();
+    await page.getByRole('button', { name: /submit aptitude test/i }).click();
+    await expect(page.getByRole('button', { name: /retake/i })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/recent attempts/i)).toBeVisible();
 
     await page.goto('/communication');
     await expect(page.getByRole('button', { name: /start mic/i })).toBeVisible();

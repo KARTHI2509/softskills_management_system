@@ -372,4 +372,66 @@ describe('API Security, RBAC, Auth & Core Modules Integration', () => {
     expect(missRes.body.missedWords.length).toBeGreaterThan(0);
     expect(missRes.body.accuracy).toBeLessThan(85);
   });
+
+  it('grades aptitude tests server-side without leaking correct_answer and supports resume file upload ATS check', async () => {
+    // 1. Aptitude questions must NOT expose correct_answer
+    const qRes = await request(app)
+      .get('/api/aptitude/questions?category=APTITUDE')
+      .set('Authorization', `Bearer ${student.token}`);
+    expect(qRes.status).toBe(200);
+    expect(qRes.body.questions.length).toBeGreaterThan(0);
+    for (const q of qRes.body.questions) {
+      expect(q.correct_answer).toBeUndefined();
+    }
+
+    // 2. Submit aptitude answers and verify server-side grading + stats
+    const firstQ = qRes.body.questions[0];
+    const subRes = await request(app)
+      .post('/api/aptitude/submit')
+      .set('Authorization', `Bearer ${student.token}`)
+      .send({
+        category: 'APTITUDE',
+        answers: { [firstQ.question_id]: firstQ.options[0] }
+      });
+    expect(subRes.status).toBe(200);
+    expect(typeof subRes.body.score).toBe('number');
+    expect(subRes.body.totalQuestions).toBe(qRes.body.questions.length);
+    expect(Array.isArray(subRes.body.review)).toBe(true);
+    expect(subRes.body.review.length).toBe(qRes.body.questions.length);
+
+    const statsRes = await request(app)
+      .get('/api/aptitude/stats')
+      .set('Authorization', `Bearer ${student.token}`);
+    expect(statsRes.status).toBe(200);
+    expect(statsRes.body.stats.testsCompleted).toBeGreaterThanOrEqual(1);
+
+    // 3. Upload valid TXT resume with JD for ATS evaluation
+    const sampleResume = Buffer.from(
+      'Test Student\nSoftware Engineer\nSkills: React, TypeScript, Node.js, PostgreSQL, Docker, REST APIs\nExperience: Built scalable web applications reducing latency by 40 percent.'
+    );
+    const upRes = await request(app)
+      .post('/api/resume/upload')
+      .set('Authorization', `Bearer ${student.token}`)
+      .field('targetRole', 'Full Stack Engineer')
+      .field('jobDescription', 'Looking for React, TypeScript, Node.js, Docker, and Kubernetes.')
+      .attach('resume', sampleResume, { filename: 'test_resume.txt', contentType: 'text/plain' });
+    expect(upRes.status).toBe(201);
+    expect(typeof upRes.body.atsScore).toBe('number');
+    expect(typeof upRes.body.jdMatchScore).toBe('number');
+    expect(upRes.body.textPreview).toContain('Test Student');
+
+    const histRes = await request(app)
+      .get('/api/resume/history')
+      .set('Authorization', `Bearer ${student.token}`);
+    expect(histRes.status).toBe(200);
+    expect(histRes.body.history.length).toBeGreaterThanOrEqual(1);
+    expect(histRes.body.resumes.length).toBeGreaterThanOrEqual(1);
+
+    // 4. Reject empty/unreadable resume cleanly with 400
+    const badUp = await request(app)
+      .post('/api/resume/upload')
+      .set('Authorization', `Bearer ${student.token}`)
+      .attach('resume', Buffer.from('tiny'), { filename: 'empty.txt', contentType: 'text/plain' });
+    expect(badUp.status).toBe(400);
+  });
 });

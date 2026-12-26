@@ -43,6 +43,10 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   if (csrf && config.method && !['get', 'head', 'options'].includes(config.method.toLowerCase())) {
     config.headers['X-CSRF-Token'] = csrf;
   }
+  if (config.data instanceof FormData) {
+    config.headers.delete?.('Content-Type');
+    delete config.headers['Content-Type'];
+  }
   return config;
 });
 
